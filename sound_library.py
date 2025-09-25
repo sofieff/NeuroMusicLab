@@ -103,7 +103,7 @@ class AudioEffectsProcessor:
         """Apply bass boost using low-frequency shelving filter."""
         try:
             # Design low-shelf filter for bass boost
-            freq = 250.0  # Bass frequency cutoff
+            freq = 200.0  # Bass frequency cutoff
             nyquist = samplerate / 2
             normalized_freq = freq / nyquist
             
@@ -177,67 +177,74 @@ class SoundManager:
     """
     
     def __init__(self, sound_dir: str = "sounds", include_neutral_in_cycle: bool = False):
-        self.sound_dir = Path(sound_dir)
-        self.include_neutral_in_cycle = include_neutral_in_cycle
+            # Available sound files (define FIRST)
+            self.available_sounds = [
+                "1_SoundHelix-Song-6_(Bass).wav",
+                "1_SoundHelix-Song-6_(Drums).wav", 
+                "1_SoundHelix-Song-6_(Other).wav",
+                "1_SoundHelix-Song-6_(Vocals).wav"
+            ]
+
+            self.sound_dir = Path(sound_dir)
+            self.include_neutral_in_cycle = include_neutral_in_cycle
+            
+            # Composition state
+            self.composition_layers = []  # All layers across all cycles
+            self.current_cycle = 0
+            self.current_step = 0  # Current step within cycle (0-5)
+            self.cycle_complete = False
+            self.completed_cycles = 0  # Track completed cycles for session management
+            self.max_cycles = 2  # Rehabilitation session limit
+            
+            # DJ Effects phase management
+            self.current_phase = "building"  # "building" or "dj_effects"
+            self.mixed_composition_file = None  # Path to current mixed composition
+            self.active_effects = {  # Track which effects are currently active
+                "left_hand": False,    # Volume fade
+                "right_hand": False,   # Filter sweep
+                "left_leg": False,     # Reverb
+                "right_leg": False,    # Tempo modulation  
+                #"tongue": False        # Bass boost
+            }
         
-        # Composition state
-        self.composition_layers = []  # All layers across all cycles
-        self.current_cycle = 0
-        self.current_step = 0  # Current step within cycle (0-5)
-        self.cycle_complete = False
-        self.completed_cycles = 0  # Track completed cycles for session management
-        self.max_cycles = 2  # Rehabilitation session limit
-        
-        # DJ Effects phase management
-        self.current_phase = "building"  # "building" or "dj_effects"
-        self.mixed_composition_file = None  # Path to current mixed composition
-        self.active_effects = {  # Track which effects are currently active
-            "left_hand": False,    # Volume fade
-            "right_hand": False,   # Filter sweep
-            "left_leg": False,     # Reverb
-            "right_leg": False,    # Tempo modulation  
-            "tongue": False        # Bass boost
-        }
-        
-        # All possible movements (neutral is optional for composition)
-        self.all_movements = ["left_hand", "right_hand", "neutral", "left_leg", "tongue", "right_leg"]
-        
-        # Active movements that contribute to composition (excluding neutral)
-        self.active_movements = ["left_hand", "right_hand", "left_leg", "tongue", "right_leg"]
-        
-        # Current cycle's random movement sequence (shuffled each cycle)
-        self.current_movement_sequence = []
-        self.movements_completed = set()  # Track which movements have been successfully completed
-        self._generate_new_sequence()
-        
-        # User-customizable sound mapping (can be updated after each cycle)
-        self.current_sound_mapping = {
-            "left_hand": "1_SoundHelix-Song-6_(Bass).wav",
-            "right_hand": "1_SoundHelix-Song-6_(Drums).wav", 
-            "neutral": None,  # No sound for neutral/rest state
-            "left_leg": "1_SoundHelix-Song-6_(Other).wav",
-            "tongue": "1_SoundHelix-Song-6_(Vocals).wav",
-            "right_leg": "1_SoundHelix-Song-6_(Bass).wav"  # Can be remapped
-        }
-        
-        # Available sound files
-        self.available_sounds = [
-            "1_SoundHelix-Song-6_(Bass).wav",
-            "1_SoundHelix-Song-6_(Drums).wav", 
-            "1_SoundHelix-Song-6_(Other).wav",
-            "1_SoundHelix-Song-6_(Vocals).wav"
-        ]
-        
-        # Load sound files
-        self.loaded_sounds = {}
-        self._load_sound_files()
-        
-        # Cycle statistics
-        self.cycle_stats = {
-            'total_cycles': 0,
-            'successful_classifications': 0,
-            'total_attempts': 0
-        }
+            # All possible movements (neutral is optional for composition)
+            self.all_movements = ["left_hand", "right_hand", "neutral", "left_leg", "tongue", "right_leg"]
+            
+            # Active movements that contribute to composition (excluding neutral)
+            self.active_movements = ["left_hand", "right_hand", "left_leg", "right_leg"]
+            
+            # Current cycle's random movement sequence (shuffled each cycle)
+            self.current_movement_sequence = []
+            self.movements_completed = set()  # Track which movements have been successfully completed
+            self._generate_new_sequence()
+            
+            # User-customizable sound mapping (can be updated after each cycle)
+            # Assign each movement a unique sound file from available_sounds
+            import random
+            movements = ["left_hand", "right_hand", "left_leg", "right_leg"]
+            sounds = self.available_sounds.copy()
+            random.shuffle(sounds)
+            self.current_sound_mapping = {movement: sound for movement, sound in zip(movements, sounds)}
+            self.current_sound_mapping["neutral"] = None  # No sound for neutral/rest state
+            
+            # Available sound files
+            self.available_sounds = [
+                "1_SoundHelix-Song-6_(Bass).wav",
+                "1_SoundHelix-Song-6_(Drums).wav", 
+                "1_SoundHelix-Song-6_(Other).wav",
+                "1_SoundHelix-Song-6_(Vocals).wav"
+            ]
+            
+            # Load sound files
+            self.loaded_sounds = {}
+            self._load_sound_files()
+            
+            # Cycle statistics
+            self.cycle_stats = {
+                'total_cycles': 0,
+                'successful_classifications': 0,
+                'total_attempts': 0
+            }
         
     def _load_sound_files(self):
         """Load all available sound files into memory."""
@@ -426,7 +433,7 @@ class SoundManager:
             print("   👉 Right Hand: High Pass Filter") 
             print("   🦵 Left Leg: Reverb Effect")
             print("   🦵 Right Leg: Low Pass Filter")
-            print("   👅 Tongue: Bass Boost")
+            #print("   👅 Tongue: Bass Boost")
             return True
         else:
             print("DEBUG: Not enough unique sounds to transition to DJ mode.")
@@ -530,7 +537,7 @@ class SoundManager:
             "right_hand": "High Pass Filter",
             "left_leg": "Reverb Effect", 
             "right_leg": "Low Pass Filter",
-            "tongue": "Bass Boost"
+            #"tongue": "Bass Boost"
         }
         effect_name = effect_names.get(movement, movement)
         print(f"🎛️ {effect_name}: {effect_status}")
