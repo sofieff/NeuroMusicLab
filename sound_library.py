@@ -129,56 +129,43 @@ class AudioEffectsProcessor:
     
     @staticmethod
     def process_with_effects(audio_file: str, active_effects: Dict[str, bool]) -> str:
-        """Process audio file with active effects and return processed version."""
+        """Process the full track (mixed composition) with DJ effects only."""
         try:
-            # Check if audio_file is valid
             if not audio_file or not os.path.exists(audio_file):
                 print(f"Invalid audio file: {audio_file}")
                 return audio_file
-            
-            # Read audio file
             data, samplerate = sf.read(audio_file)
-            
-            # Handle stereo to mono conversion if needed
             if len(data.shape) > 1:
                 data = np.mean(data, axis=1)
-            
-            # Apply effects based on active states
             processed_data = np.copy(data)
             effect_names = []
-            
-            if active_effects.get("left_hand", False):  # Volume Fade
+            # Apply DJ effects to the full track
+            if active_effects.get("left_hand", False):
                 processed_data = AudioEffectsProcessor.apply_volume_fade(processed_data, "out")
                 effect_names.append("fade")
-            
-            if active_effects.get("right_hand", False):  # High Pass Filter
+            if active_effects.get("right_hand", False):
                 processed_data = AudioEffectsProcessor.apply_high_pass_filter(processed_data, samplerate)
                 effect_names.append("hpf")
-            
-            if active_effects.get("left_leg", False):  # Reverb
+            if active_effects.get("left_leg", False):
                 processed_data = AudioEffectsProcessor.apply_reverb(processed_data, samplerate)
                 effect_names.append("rev")
-            
-            if active_effects.get("right_leg", False):  # Low Pass Filter
+            if active_effects.get("right_leg", False):
                 processed_data = AudioEffectsProcessor.apply_low_pass_filter(processed_data, samplerate)
                 effect_names.append("lpf")
-            
-            if active_effects.get("tongue", False):  # Bass Boost
+            if active_effects.get("tongue", False):
                 processed_data = AudioEffectsProcessor.apply_bass_boost(processed_data, samplerate)
                 effect_names.append("bass")
-            
             # Create unique filename based on active effects
             base_name = os.path.splitext(audio_file)[0]
             effects_suffix = "_".join(effect_names) if effect_names else "clean"
             processed_file = f"{base_name}_fx_{effects_suffix}.wav"
-            
-            # Save processed audio
-            # sf.write(processed_file, processed_data, samplerate)
-            print(f"🎛️ Audio processed with effects: {effects_suffix} (FILE SAVING DISABLED)")
-            
-            # Return absolute path (using original file since saving is disabled)
-            return os.path.abspath(audio_file)
-            
+            try:
+                #sf.write(processed_file, processed_data, samplerate)
+                print(f"🎛️ Audio processed with effects: {effects_suffix} → {os.path.basename(processed_file)}")
+                return os.path.abspath(processed_file)
+            except Exception as e:
+                print(f"Failed to save processed audio: {e}")
+                return os.path.abspath(audio_file)
         except Exception as e:
             print(f"Audio processing failed: {e}")
             return os.path.abspath(audio_file) if audio_file else None
@@ -281,13 +268,14 @@ class SoundManager:
         """Generate a new random sequence of movements for the current cycle."""
         import random
         # Choose which movements to include based on configuration
-        movements_for_cycle = self.all_movements.copy() if self.include_neutral_in_cycle else self.active_movements.copy()
+        # Always use exactly 5 movements per cycle
+        movements_for_cycle = self.active_movements.copy()
         random.shuffle(movements_for_cycle)
-        self.current_movement_sequence = movements_for_cycle
+        self.current_movement_sequence = movements_for_cycle[:5]
         self.movements_completed = set()
-        
-        cycle_size = len(movements_for_cycle)
+        cycle_size = len(self.current_movement_sequence)
         print(f"🎯 New random sequence ({cycle_size} movements): {' → '.join([m.replace('_', ' ').title() for m in self.current_movement_sequence])}")
+        print(f"DEBUG: Movement sequence length = {len(self.current_movement_sequence)}")
     
     def get_current_target_movement(self) -> str:
         """Get the current movement the user should imagine."""
@@ -422,9 +410,15 @@ class SoundManager:
     
     def transition_to_dj_phase(self):
         """Transition from building phase to DJ effects phase."""
-        if len(self.movements_completed) >= 5:  # All movements completed
+        # Only start DJ mode if all 5 sound layers are present (not just movements completed)
+        unique_sounds = set()
+        for layer in self.composition_layers:
+            if layer.get('sound_file'):
+                unique_sounds.add(layer['sound_file'])
+        print(f"DEBUG: Unique sound files in composition_layers: {unique_sounds}")
+        print(f"DEBUG: Number of unique sounds: {len(unique_sounds)}")
+        if len(unique_sounds) >= 5:
             self.current_phase = "dj_effects"
-            # Create mixed composition for DJ effects
             self._create_mixed_composition()
             print("🎵 Composition Complete! Transitioning to DJ Effects Phase...")
             print("🎧 You are now the DJ! Use movements to control effects:")
@@ -434,6 +428,8 @@ class SoundManager:
             print("   🦵 Right Leg: Low Pass Filter")
             print("   👅 Tongue: Bass Boost")
             return True
+        else:
+            print("DEBUG: Not enough unique sounds to transition to DJ mode.")
         return False
     
     def _create_mixed_composition(self):
@@ -526,10 +522,9 @@ class SoundManager:
         if movement not in self.active_effects:
             return {"effect_applied": False, "message": f"Unknown movement: {movement}"}
         
-        # Toggle the effect
+        # Simple toggle logic, no BPM/beat duration, no auto-off
         self.active_effects[movement] = not self.active_effects[movement]
         effect_status = "ON" if self.active_effects[movement] else "OFF"
-        
         effect_names = {
             "left_hand": "Volume Fade",
             "right_hand": "High Pass Filter",
@@ -537,10 +532,8 @@ class SoundManager:
             "right_leg": "Low Pass Filter",
             "tongue": "Bass Boost"
         }
-        
         effect_name = effect_names.get(movement, movement)
         print(f"🎛️ {effect_name}: {effect_status}")
-        
         # Process audio with current active effects
         if self.mixed_composition_file and os.path.exists(self.mixed_composition_file):
             processed_file = AudioEffectsProcessor.process_with_effects(
@@ -559,7 +552,7 @@ class SoundManager:
             else:
                 print("Failed to create mixed composition, using fallback")
                 processed_file = self.mixed_composition_file
-        
+
         return {
             "effect_applied": True,
             "effect_name": effect_name,
@@ -651,6 +644,15 @@ class SoundManager:
             first_audio_file = os.path.join(self.sound_dir, audio_files[0])
             if os.path.exists(first_audio_file):
                 print(f"DEBUG: Using first audio file as mixed composition: {os.path.basename(first_audio_file)} (FILE SAVING DISABLED)")
+                # Estimate BPM from the mixed composition audio file
+                try:
+                    import librosa
+                    y, sr = librosa.load(first_audio_file, sr=None)
+                    tempo, _ = librosa.beat.beat_track(y=y, sr=sr)
+                    self.bpm = int(tempo)
+                    print(f"Estimated BPM from track: {self.bpm}")
+                except Exception as e:
+                    print(f"Could not estimate BPM: {e}")
                 return first_audio_file
         
         # Fallback: if mixed composition file already exists, use it

@@ -61,9 +61,9 @@ CLASS_DESCRIPTIONS = {
 
 # Demo data paths (optional) - updated with available files
 DEMO_DATA_PATHS = [
-    "data/raw_mat/HaLTSubjectA1602236StLRHandLegTongue.mat",
-    "data/raw_mat/HaLTSubjectA1603086StLRHandLegTongue.mat",
-    "data/raw_mat/HaLTSubjectA1603106StLRHandLegTongue.mat",
+    "data/HaLTSubjectA1602236StLRHandLegTongue.mat",
+    "data/HaLTSubjectA1603086StLRHandLegTongue.mat",
+    "data/HaLTSubjectA1603106StLRHandLegTongue.mat",
 ]
 
 # Gradio settings

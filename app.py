@@ -9,6 +9,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 import time
 import threading
+import os
 from typing import Dict, Tuple, Any, List
 
 # Import our custom modules
@@ -40,14 +41,7 @@ app_state = {
     'demo_labels': None,
     'classification_history': [],
     'composition_active': False,
-    'auto_mode': False,
-    'last_audio_state': {
-        'left_hand_audio': None,
-        'right_hand_audio': None,
-        'left_leg_audio': None,
-        'right_leg_audio': None,
-        'tongue_audio': None
-    }
+    'auto_mode': False
 }
 
 # Initialize components
@@ -128,23 +122,26 @@ def start_composition():
     
     # Process classification
     result = sound_manager.process_classification(predicted_name, confidence, CONFIDENCE_THRESHOLD)
-    
+
+    # Always check for DJ mode transition after classification
+    dj_transitioned = sound_manager.transition_to_dj_phase()
+    print(f"DEBUG: DJ mode transitioned: {dj_transitioned}, current_phase: {sound_manager.current_phase}")
+
     # Create visualization
     fig = create_eeg_plot(epoch_data, target_movement, predicted_name, confidence, result['sound_added'])
     
-    # Initialize all audio components to silent (to clear any previous sounds)
-    silent_file = "silent.wav"
-    left_hand_audio = silent_file
-    right_hand_audio = silent_file 
-    left_leg_audio = silent_file
-    right_leg_audio = silent_file
-    tongue_audio = silent_file
+    # Initialize all audio components to None (no sound by default)
+    left_hand_audio = None
+    right_hand_audio = None
+    left_leg_audio = None
+    right_leg_audio = None
+    tongue_audio = None
     
     # Debug: Print classification result
     print(f"DEBUG start_composition: predicted={predicted_name}, confidence={confidence:.3f}, sound_added={result['sound_added']}")
     
     # Only play the sound if it was just added and matches the prediction
-    if result['sound_added']:
+    if result['sound_added']: # might add confidence threshold for sound output here
         sounds = get_movement_sounds()
         print(f"DEBUG: Available sounds: {list(sounds.keys())}")
         if predicted_name == 'left_hand' and 'left_hand' in sounds:
@@ -215,10 +212,10 @@ def start_automatic_composition():
         app_state['composition_active'] = True
         app_state['auto_mode'] = True
         sound_manager.start_new_cycle()  # Reset composition only when starting fresh
-    
+
     if app_state['demo_data'] is None:
-        return "❌ No data", "❌ No data", "❌ No data", "❌ No data", None, None, None, None, None, None, "No EEG data available"
-    
+        return "❌ No data", "❌ No data", "❌ No data", "❌ No data", None, None, None, None, None, None, "No EEG data available", gr.update(visible=True), gr.update(visible=False)
+
     # Get current target
     target_movement = sound_manager.get_current_target_movement()
     print(f"DEBUG start_automatic_composition: current target = {target_movement}")
@@ -283,74 +280,78 @@ def start_automatic_composition():
     # Create visualization
     fig = create_eeg_plot(epoch_data, target_movement, predicted_name, confidence, result['sound_added'])
     
-    # Initialize all audio components to silent by default
-    silent_file = "silent.wav"
-    left_hand_audio = silent_file
-    right_hand_audio = silent_file 
-    left_leg_audio = silent_file
-    right_leg_audio = silent_file
-    tongue_audio = silent_file
+    
+    # Initialize all audio components to None (no sound by default)
+    left_hand_audio = None
+    right_hand_audio = None
+    left_leg_audio = None
+    right_leg_audio = None
+    tongue_audio = None
     
     # Debug: Print classification result
     print(f"DEBUG start_automatic_composition: predicted={predicted_name}, confidence={confidence:.3f}, sound_added={result['sound_added']}")
     
     # Handle audio display based on current phase
     if sound_manager.current_phase == "dj_effects":
-        # DJ Effects Phase - show mixed composition with effects
-        if result.get('mixed_composition'):
-            # Show the mixed composition (all sounds combined) in one player
-            left_hand_audio = result['mixed_composition']  # Use first player for mixed audio
-            print(f"DEBUG DJ: Playing mixed composition with effects: {result['mixed_composition']}")
-        else:
-            # Fallback to showing accumulated sounds
-            sounds = get_movement_sounds()
-            completed_movements = sound_manager.movements_completed
-            if 'left_hand' in completed_movements and 'left_hand' in sounds:
-                left_hand_audio = sounds['left_hand']
+        # DJ Effects Phase - continue showing individual sounds in their players
+        sounds = get_movement_sounds()
+        # Always check for phase transition to DJ effects after each classification
+        sound_manager.transition_to_dj_phase()
+        completed_movements = sound_manager.movements_completed
+        # Display each completed movement sound in its respective player (same as building mode)
+        if 'left_hand' in completed_movements and 'left_hand' in sounds:
+            left_hand_audio = sounds['left_hand']
+            print(f"DEBUG DJ: Left hand playing: {sounds['left_hand']}")
+        if 'right_hand' in completed_movements and 'right_hand' in sounds:
+            right_hand_audio = sounds['right_hand']
+            print(f"DEBUG DJ: Right hand playing: {sounds['right_hand']}")
+        if 'left_leg' in completed_movements and 'left_leg' in sounds:
+            left_leg_audio = sounds['left_leg']
+            print(f"DEBUG DJ: Left leg playing: {sounds['left_leg']}")
+        if 'right_leg' in completed_movements and 'right_leg' in sounds:
+            right_leg_audio = sounds['right_leg']
+            print(f"DEBUG DJ: Right leg playing: {sounds['right_leg']}")
+        if 'tongue' in completed_movements and 'tongue' in sounds:
+            tongue_audio = sounds['tongue']
+            print(f"DEBUG DJ: Tongue playing: {sounds['tongue']}")
+        print(f"DEBUG DJ: {len(completed_movements)} individual sounds playing with effects applied")
     else:
-        # Building Phase - show ALL accumulated sounds (layered composition)
+        # Building Phase - create and show layered composition
         sounds = get_movement_sounds()
         completed_movements = sound_manager.movements_completed
         print(f"DEBUG: Available sounds: {list(sounds.keys())}")
         print(f"DEBUG: Completed movements: {completed_movements}")
         
-        # Display all completed movement sounds (cumulative layering)
-        if 'left_hand' in completed_movements and 'left_hand' in sounds:
-            left_hand_audio = sounds['left_hand']
-            print(f"DEBUG: Showing accumulated left_hand_audio: {sounds['left_hand']}")
-        if 'right_hand' in completed_movements and 'right_hand' in sounds:
-            right_hand_audio = sounds['right_hand']
-            print(f"DEBUG: Showing accumulated right_hand_audio: {sounds['right_hand']}")
-        if 'left_leg' in completed_movements and 'left_leg' in sounds:
-            left_leg_audio = sounds['left_leg']
-            print(f"DEBUG: Showing accumulated left_leg_audio: {sounds['left_leg']}")
-        if 'right_leg' in completed_movements and 'right_leg' in sounds:
-            right_leg_audio = sounds['right_leg']
-            print(f"DEBUG: Showing accumulated right_leg_audio: {sounds['right_leg']}")
-        if 'tongue' in completed_movements and 'tongue' in sounds:
-            tongue_audio = sounds['tongue']
-            print(f"DEBUG: Showing accumulated tongue_audio: {sounds['tongue']}")
-        
-        # If a sound was just added, make sure it's included immediately
-        if result['sound_added'] and predicted_name in sounds:
-            if predicted_name == 'left_hand':
+        # Display individual sounds in their respective players for layered composition
+        # All completed movement sounds will play simultaneously, creating natural layering
+        if len(completed_movements) > 0:
+            print(f"DEBUG: Showing individual sounds that will layer together: {list(completed_movements)}")
+            
+            # Display each completed movement sound in its respective player
+            if 'left_hand' in completed_movements and 'left_hand' in sounds:
                 left_hand_audio = sounds['left_hand']
-            elif predicted_name == 'right_hand':
+                print(f"DEBUG: Left hand playing: {sounds['left_hand']}")
+            if 'right_hand' in completed_movements and 'right_hand' in sounds:
                 right_hand_audio = sounds['right_hand']
-            elif predicted_name == 'left_leg':
+                print(f"DEBUG: Right hand playing: {sounds['right_hand']}")
+            if 'left_leg' in completed_movements and 'left_leg' in sounds:
                 left_leg_audio = sounds['left_leg']
-            elif predicted_name == 'right_leg':
+                print(f"DEBUG: Left leg playing: {sounds['left_leg']}")
+            if 'right_leg' in completed_movements and 'right_leg' in sounds:
                 right_leg_audio = sounds['right_leg']
-            elif predicted_name == 'tongue':
+                print(f"DEBUG: Right leg playing: {sounds['right_leg']}")
+            if 'tongue' in completed_movements and 'tongue' in sounds:
                 tongue_audio = sounds['tongue']
-            print(f"DEBUG: Just added {predicted_name} sound: {sounds[predicted_name]}")
+                print(f"DEBUG: Tongue playing: {sounds['tongue']}")
+                
+            print(f"DEBUG: {len(completed_movements)} individual sounds will play together creating layered composition")
     
     # Check for phase transition to DJ effects
     completed_count = len(sound_manager.movements_completed)
     total_count = len(sound_manager.current_movement_sequence)
     
     # Transition to DJ effects if all movements completed but still in building phase
-    if completed_count >= 5 and sound_manager.current_phase == "building":
+    if completed_count >= total_count and sound_manager.current_phase == "building":
         sound_manager.transition_to_dj_phase()
     
     # Format display based on current phase
@@ -547,123 +548,54 @@ def continue_automatic_composition():
     # Create visualization
     fig = create_eeg_plot(epoch_data, target_movement, predicted_name, confidence, result['sound_added'])
     
-    # Initialize all audio components to silent by default
-    silent_file = "silent.wav"
-    left_hand_audio = silent_file
-    right_hand_audio = silent_file 
-    left_leg_audio = silent_file
-    right_leg_audio = silent_file
-    tongue_audio = silent_file
+    # Initialize all audio components to None (no sound by default)
+    left_hand_audio = None
+    right_hand_audio = None
+    left_leg_audio = None
+    right_leg_audio = None
+    tongue_audio = None
     
     # Handle audio differently based on phase
     if sound_manager.current_phase == "dj_effects":
-        # DJ Mode: Play mixed composition with effects in the center position (tongue)
-        # Keep individual tracks silent to avoid overlapping audio
-        # Only update audio if the mixed composition file has actually changed
-        if sound_manager.mixed_composition_file and os.path.exists(sound_manager.mixed_composition_file):
-            # Only update if the file path has changed from last time
-            if app_state['last_audio_state']['tongue_audio'] != sound_manager.mixed_composition_file:
-                tongue_audio = sound_manager.mixed_composition_file
-                app_state['last_audio_state']['tongue_audio'] = sound_manager.mixed_composition_file
-                print(f"DEBUG continue: DJ mode - NEW mixed composition loaded: {sound_manager.mixed_composition_file}")
-            elif app_state['last_audio_state']['tongue_audio'] is not None:
-                # Use the same file as before to prevent Gradio from restarting audio
-                tongue_audio = app_state['last_audio_state']['tongue_audio']
-                # No debug print to reduce spam
-            else:
-                # Handle case where cached state is None - use the current file
-                tongue_audio = sound_manager.mixed_composition_file
-                app_state['last_audio_state']['tongue_audio'] = sound_manager.mixed_composition_file
-                print(f"DEBUG continue: DJ mode - Loading mixed composition (state was None): {sound_manager.mixed_composition_file}")
-        # Note: We don't update with processed effects files to prevent audio restarts
+        # DJ Mode: Show only the full mixed track and route effects to it
+        mixed_track = sound_manager.get_current_mixed_composition()
+        print(f"DEBUG continue: DJ Mode - Showing full mixed track: {mixed_track}")
+        # Hide individual movement sounds by setting them to None
+        left_hand_audio = None
+        right_hand_audio = None
+        left_leg_audio = None
+        right_leg_audio = None
+        tongue_audio = None
+        # The mixed_track will be shown in a dedicated gr.Audio component in the UI (update UI accordingly)
     else:
-        # Building Mode: Show ALL accumulated sounds (layered composition)
+        # Building Mode: Display individual sounds in their respective players for layered composition
+        # All completed movement sounds will play simultaneously, creating natural layering
         sounds = get_movement_sounds()
         completed_movements = sound_manager.movements_completed
         print(f"DEBUG continue: Available sounds: {list(sounds.keys())}")
         print(f"DEBUG continue: Completed movements: {completed_movements}")
         
-        # Display all completed movement sounds (cumulative layering) - only update when changed
-        if 'left_hand' in completed_movements and 'left_hand' in sounds:
-            new_left_hand = sounds['left_hand']
-            if app_state['last_audio_state']['left_hand_audio'] != new_left_hand:
-                left_hand_audio = new_left_hand
-                app_state['last_audio_state']['left_hand_audio'] = new_left_hand
-                print(f"DEBUG continue: NEW left_hand_audio: {new_left_hand}")
-            elif app_state['last_audio_state']['left_hand_audio'] is not None:
-                left_hand_audio = app_state['last_audio_state']['left_hand_audio']
-            else:
-                # Handle case where cached state is None - use the current file
-                left_hand_audio = new_left_hand
-                app_state['last_audio_state']['left_hand_audio'] = new_left_hand
+        if len(completed_movements) > 0:
+            print(f"DEBUG continue: Showing individual sounds that will layer together: {list(completed_movements)}")
+            
+            # Display each completed movement sound in its respective player
+            if 'left_hand' in completed_movements and 'left_hand' in sounds:
+                left_hand_audio = sounds['left_hand']
+                print(f"DEBUG continue: Left hand playing: {sounds['left_hand']}")
+            if 'right_hand' in completed_movements and 'right_hand' in sounds:
+                right_hand_audio = sounds['right_hand']
+                print(f"DEBUG continue: Right hand playing: {sounds['right_hand']}")
+            if 'left_leg' in completed_movements and 'left_leg' in sounds:
+                left_leg_audio = sounds['left_leg']
+                print(f"DEBUG continue: Left leg playing: {sounds['left_leg']}")
+            if 'right_leg' in completed_movements and 'right_leg' in sounds:
+                right_leg_audio = sounds['right_leg']
+                print(f"DEBUG continue: Right leg playing: {sounds['right_leg']}")
+            if 'tongue' in completed_movements and 'tongue' in sounds:
+                tongue_audio = sounds['tongue']
+                print(f"DEBUG continue: Tongue playing: {sounds['tongue']}")
                 
-        if 'right_hand' in completed_movements and 'right_hand' in sounds:
-            new_right_hand = sounds['right_hand']
-            # TEMP FIX: Always update right_hand to test audio issue
-            right_hand_audio = new_right_hand
-            app_state['last_audio_state']['right_hand_audio'] = new_right_hand
-            print(f"DEBUG continue: ALWAYS UPDATE right_hand_audio: {new_right_hand}")
-                
-        if 'left_leg' in completed_movements and 'left_leg' in sounds:
-            new_left_leg = sounds['left_leg']
-            if app_state['last_audio_state']['left_leg_audio'] != new_left_leg:
-                left_leg_audio = new_left_leg
-                app_state['last_audio_state']['left_leg_audio'] = new_left_leg
-                print(f"DEBUG continue: NEW left_leg_audio: {new_left_leg}")
-            elif app_state['last_audio_state']['left_leg_audio'] is not None:
-                left_leg_audio = app_state['last_audio_state']['left_leg_audio']
-            else:
-                # Handle case where cached state is None - use the current file
-                left_leg_audio = new_left_leg
-                app_state['last_audio_state']['left_leg_audio'] = new_left_leg
-                
-        if 'right_leg' in completed_movements and 'right_leg' in sounds:
-            new_right_leg = sounds['right_leg']
-            if app_state['last_audio_state']['right_leg_audio'] != new_right_leg:
-                right_leg_audio = new_right_leg
-                app_state['last_audio_state']['right_leg_audio'] = new_right_leg
-                print(f"DEBUG continue: NEW right_leg_audio: {new_right_leg}")
-            elif app_state['last_audio_state']['right_leg_audio'] is not None:
-                right_leg_audio = app_state['last_audio_state']['right_leg_audio']
-            else:
-                # Handle case where cached state is None - use the current file
-                right_leg_audio = new_right_leg
-                app_state['last_audio_state']['right_leg_audio'] = new_right_leg
-                
-        if 'tongue' in completed_movements and 'tongue' in sounds:
-            new_tongue = sounds['tongue']
-            # Note: Don't update tongue audio in building mode if we're about to transition to DJ mode
-            if sound_manager.current_phase == "building":
-                if app_state['last_audio_state']['tongue_audio'] != new_tongue:
-                    tongue_audio = new_tongue
-                    app_state['last_audio_state']['tongue_audio'] = new_tongue
-                    print(f"DEBUG continue: NEW tongue_audio: {new_tongue}")
-                elif app_state['last_audio_state']['tongue_audio'] is not None:
-                    tongue_audio = app_state['last_audio_state']['tongue_audio']
-                else:
-                    # Handle case where cached state is None - use the current file
-                    tongue_audio = new_tongue
-                    app_state['last_audio_state']['tongue_audio'] = new_tongue
-        
-        # If a sound was just added, make sure it gets updated immediately (override state check)
-        if result['sound_added'] and predicted_name in sounds:
-            new_sound = sounds[predicted_name]
-            if predicted_name == 'left_hand':
-                left_hand_audio = new_sound
-                app_state['last_audio_state']['left_hand_audio'] = new_sound
-            elif predicted_name == 'right_hand':
-                right_hand_audio = new_sound
-                app_state['last_audio_state']['right_hand_audio'] = new_sound
-            elif predicted_name == 'left_leg':
-                left_leg_audio = new_sound
-                app_state['last_audio_state']['left_leg_audio'] = new_sound
-            elif predicted_name == 'right_leg':
-                right_leg_audio = new_sound
-                app_state['last_audio_state']['right_leg_audio'] = new_sound
-            elif predicted_name == 'tongue':
-                tongue_audio = new_sound
-                app_state['last_audio_state']['tongue_audio'] = new_sound
-            print(f"DEBUG continue: Force update - just added {predicted_name} sound: {new_sound}")
+            print(f"DEBUG continue: {len(completed_movements)} individual sounds will play together creating layered composition")
     
     # Format display with progress information
     completed_count = len(sound_manager.movements_completed)
@@ -745,27 +677,26 @@ def classify_epoch():
     # Create visualization
     fig = create_eeg_plot(epoch_data, target_movement, predicted_name, confidence, result['sound_added'])
     
-    # Initialize all audio components to silent (to clear any previous sounds)
-    silent_file = "silent.wav"
-    left_hand_audio = silent_file
-    right_hand_audio = silent_file 
-    left_leg_audio = silent_file
-    right_leg_audio = silent_file
-    tongue_audio = silent_file
+    # Initialize all audio components to None (no sound by default)
+    left_hand_audio = None
+    right_hand_audio = None
+    left_leg_audio = None
+    right_leg_audio = None
+    tongue_audio = None
     
-    # Only play the sound if it was just added and matches the prediction
-    if result['sound_added']:
-        sounds = get_movement_sounds()
-        if predicted_name == 'left_hand' and 'left_hand' in sounds:
-            left_hand_audio = sounds['left_hand']
-        elif predicted_name == 'right_hand' and 'right_hand' in sounds:
-            right_hand_audio = sounds['right_hand']
-        elif predicted_name == 'left_leg' and 'left_leg' in sounds:
-            left_leg_audio = sounds['left_leg']
-        elif predicted_name == 'right_leg' and 'right_leg' in sounds:
-            right_leg_audio = sounds['right_leg']
-        elif predicted_name == 'tongue' and 'tongue' in sounds:
-            tongue_audio = sounds['tongue']
+    # Always assign all completed movement sounds to their respective audio slots
+    sounds = get_movement_sounds()
+    completed_movements = sound_manager.movements_completed
+    if 'left_hand' in completed_movements and 'left_hand' in sounds:
+        left_hand_audio = sounds['left_hand']
+    if 'right_hand' in completed_movements and 'right_hand' in sounds:
+        right_hand_audio = sounds['right_hand']
+    if 'left_leg' in completed_movements and 'left_leg' in sounds:
+        left_leg_audio = sounds['left_leg']
+    if 'right_leg' in completed_movements and 'right_leg' in sounds:
+        right_leg_audio = sounds['right_leg']
+    if 'tongue' in completed_movements and 'tongue' in sounds:
+        tongue_audio = sounds['tongue']
     
     # Format next target
     next_target = sound_manager.get_current_target_movement()
