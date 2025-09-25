@@ -1,0 +1,14 @@
+gradio
+pandas
+numpy
+scipy
+matplotlib
+torch
+torchvision
+mne
+braindecode
+scikit-learn
+pydub
+soundfile
+librosa
+threading
