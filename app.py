@@ -585,26 +585,18 @@ def continue_automatic_composition():
         print(f"DEBUG continue: Completed movements: {completed_movements}")
         
         if len(completed_movements) > 0:
-            print(f"DEBUG continue: Showing individual sounds that will layer together: {list(completed_movements)}")
-            
+            # Track and print only the sounds that have been added
+            sounds_added = [sounds[m] for m in completed_movements if m in sounds]
+            print(f"DEBUG: Sounds added to composition: {sounds_added}")
             # Display each completed movement sound in its respective player
             if 'left_hand' in completed_movements and 'left_hand' in sounds:
                 left_hand_audio = sounds['left_hand']
-                print(f"DEBUG continue: Left hand playing: {sounds['left_hand']}")
             if 'right_hand' in completed_movements and 'right_hand' in sounds:
                 right_hand_audio = sounds['right_hand']
-                print(f"DEBUG continue: Right hand playing: {sounds['right_hand']}")
             if 'left_leg' in completed_movements and 'left_leg' in sounds:
                 left_leg_audio = sounds['left_leg']
-                print(f"DEBUG continue: Left leg playing: {sounds['left_leg']}")
             if 'right_leg' in completed_movements and 'right_leg' in sounds:
                 right_leg_audio = sounds['right_leg']
-                print(f"DEBUG continue: Right leg playing: {sounds['right_leg']}")
-            # if 'tongue' in completed_movements and 'tongue' in sounds:
-            #     tongue_audio = sounds['tongue']
-            #     print(f"DEBUG continue: Tongue playing: {sounds['tongue']}")
-                
-            print(f"DEBUG continue: {len(completed_movements)} individual sounds will play together creating layered composition")
     
     # Format display with progress information
     completed_count = len(sound_manager.movements_completed)

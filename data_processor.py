@@ -146,9 +146,9 @@ class EEGDataProcessor:
             
         return combined_raw, fs
     
-    def prepare_loso_split(self, file_paths: List[str], test_subject_idx: int = 0) -> Tuple:
+    def prepare_loso_split(self, file_paths: List[str], test_session_idx: int = 0) -> Tuple:
         """
-        Prepare Leave-One-Subject-Out (LOSO) split for EEG data.
+        Prepare Leave-One-Session-Out (LOSO) split for EEG data.
         
         Args:
             file_paths: List of .mat file paths (one per subject)
@@ -157,8 +157,8 @@ class EEGDataProcessor:
         Returns:
             X_train, y_train, X_test, y_test, subject_info
         """
-        all_subjects_data = []
-        subject_info = []
+        all_sessions_data = []
+        session_info = []
         
         # Load each subject separately
         for i, file_path in enumerate(file_paths):
@@ -170,9 +170,8 @@ class EEGDataProcessor:
             # Convert to arrays
             X_subject = epochs.get_data().astype("float32")
             y_subject = (epochs.events[:, -1] - 1).astype("int64")
-            
-            all_subjects_data.append((X_subject, y_subject))
-            subject_info.append({
+            all_sessions_data.append((X_subject, y_subject))
+            session_info.append({
                 'file_path': file_path,
                 'subject_id': f"Subject_{i+1}",
                 'n_epochs': len(X_subject),
@@ -180,25 +179,25 @@ class EEGDataProcessor:
                 'fs': fs
             })
         
-        # LOSO split: one subject for test, others for train
-        test_subject = all_subjects_data[test_subject_idx]
-        train_subjects = [all_subjects_data[i] for i in range(len(all_subjects_data)) if i != test_subject_idx]
-        
-        # Combine training subjects
-        if len(train_subjects) > 1:
-            X_train = np.concatenate([subj[0] for subj in train_subjects], axis=0)
-            y_train = np.concatenate([subj[1] for subj in train_subjects], axis=0)
+        # LOSO split: one session for test, others for train
+        test_sessions = all_sessions_data[test_session_idx]
+        train_sessions = [all_sessions_data[i] for i in range(len(all_sessions_data)) if i != test_session_idx]
+
+        # Combine training sessions
+        if len(train_sessions) > 1:
+            X_train = np.concatenate([sess[0] for sess in train_sessions], axis=0)
+            y_train = np.concatenate([sess[1] for sess in train_sessions], axis=0)
         else:
-            X_train, y_train = train_subjects[0]
-        
-        X_test, y_test = test_subject
-        
+            X_train, y_train = train_sessions[0]
+
+        X_test, y_test = test_sessions
+
         print("LOSO Split:")
-        print(f"  Test Subject: {subject_info[test_subject_idx]['subject_id']} ({len(X_test)} epochs)")
-        print(f"  Train Subjects: {len(train_subjects)} subjects ({len(X_train)} epochs)")
-        
-        return X_train, y_train, X_test, y_test, subject_info
-    
+        print(f"  Test Subject: {session_info[test_session_idx]['subject_id']} ({len(X_test)} epochs)")
+        print(f"  Train Subjects: {len(train_sessions)} subjects ({len(X_train)} epochs)")
+
+        return X_train, y_train, X_test, y_test, session_info
+
     def simulate_real_time_data(self, X: np.ndarray, y: np.ndarray, mode: str = "random") -> Tuple[np.ndarray, int]:
         """
         Simulate real-time EEG data for demo purposes.
@@ -227,31 +226,31 @@ class EEGDataProcessor:
             
         return X[idx], y[idx]
     
-    def simulate_continuous_stream(self, raw_data: np.ndarray, fs: int, window_size: float = 1.5) -> np.ndarray:
-        """
-        Simulate continuous EEG stream by extracting sliding windows from raw data.
+    # def simulate_continuous_stream(self, raw_data: np.ndarray, fs: int, window_size: float = 1.5) -> np.ndarray:
+    #     """
+    #     Simulate continuous EEG stream by extracting sliding windows from raw data.
         
-        Args:
-            raw_data: Continuous EEG data [n_channels, n_timepoints]
-            fs: Sampling frequency
-            window_size: Window size in seconds
+    #     Args:
+    #         raw_data: Continuous EEG data [n_channels, n_timepoints]
+    #         fs: Sampling frequency
+    #         window_size: Window size in seconds
             
-        Returns:
-            Single window of EEG data [n_channels, window_samples]
-        """
-        window_samples = int(window_size * fs)  # e.g., 1.5s * 200Hz = 300 samples
+    #     Returns:
+    #         Single window of EEG data [n_channels, window_samples]
+    #     """
+    #     window_samples = int(window_size * fs)  # e.g., 1.5s * 200Hz = 300 samples
         
-        # Ensure we don't go beyond the data
-        max_start = raw_data.shape[1] - window_samples
-        if max_start <= 0:
-            return raw_data  # Return full data if too short
+    #     # Ensure we don't go beyond the data
+    #     max_start = raw_data.shape[1] - window_samples
+    #     if max_start <= 0:
+    #         return raw_data  # Return full data if too short
         
-        # Random starting point in the continuous stream
-        start_idx = np.random.randint(0, max_start)
-        end_idx = start_idx + window_samples
+    #     # Random starting point in the continuous stream
+    #     start_idx = np.random.randint(0, max_start)
+    #     end_idx = start_idx + window_samples
         
-        # Extract window
-        window = raw_data[:, start_idx:end_idx]
+    #     # Extract window
+    #     window = raw_data[:, start_idx:end_idx]
         
-        return window
+    #     return window
 
