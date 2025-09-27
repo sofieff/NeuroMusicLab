@@ -103,7 +103,7 @@ model = ShallowFBCSPNet(
 ).to(device)
 
 # Load pretrained weights
-state_dict = torch.load("shallow_weights_all.pth", map_location=device)
+state_dict = torch.load("model.pth", map_location=device)
 model.load_state_dict(state_dict)
 
 # === 6. Training ===

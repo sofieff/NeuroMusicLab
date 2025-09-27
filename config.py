@@ -16,7 +16,7 @@ SOUND_DIR = BASE_DIR / "sounds"
 MODEL_DIR = BASE_DIR
 
 # Model settings
-MODEL_PATH = MODEL_DIR / "shallow_weights_all.pth"
+MODEL_PATH = MODEL_DIR / "model.pth"
 # Model architecture: Always uses ShallowFBCSPNet from braindecode
 # If pre-trained weights not found, will train using LOSO on available data
 

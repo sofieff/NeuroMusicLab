@@ -8,7 +8,8 @@ Based on the ShallowFBCSPNet architecture from the original eeg_motor_imagery.py
 import torch
 import torch.nn as nn
 import numpy as np
-from braindecode.models import ShallowFBCSPNet
+from braindecode.models.shallow_fbcsp import ShallowFBCSPNet
+from braindecode.modules.layers import Ensure4d  # necessary for loading
 from typing import Dict, Tuple, Optional
 import os
 from sklearn.metrics import accuracy_score
@@ -20,7 +21,7 @@ class MotorImageryClassifier:
     Motor imagery classifier using ShallowFBCSPNet model.
     """
     
-    def __init__(self, model_path: str = "shallow_weights_all.pth"):
+    def __init__(self, model_path: str = "model.pth"):
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.model = None
         self.model_path = model_path
@@ -46,8 +47,27 @@ class MotorImageryClassifier:
             
             if os.path.exists(self.model_path):
                 try:
-                    state_dict = torch.load(self.model_path, map_location=self.device)
-                    self.model.load_state_dict(state_dict)
+                    # Load only the state_dict, using weights_only=True and allowlist ShallowFBCSPNet
+                    with torch.serialization.safe_globals([Ensure4d, ShallowFBCSPNet]):
+                        checkpoint = torch.load(
+                        self.model_path,
+                        map_location=self.device,
+                        weights_only=False  # must be False to allow objects
+                    )
+
+                    # If checkpoint is a state_dict (dict of tensors)
+                    if isinstance(checkpoint, dict) and all(isinstance(k, str) for k in checkpoint.keys()):
+                        self.model.load_state_dict(checkpoint)
+
+                    # If checkpoint is the full model object
+                    elif isinstance(checkpoint, ShallowFBCSPNet):
+                        self.model = checkpoint.to(self.device)
+
+                    else:
+                        raise ValueError("Unknown checkpoint format")
+
+
+                    #self.model.load_state_dict(state_dict)
                     self.model.eval()
                     self.is_loaded = True
                     print(f"✅ Pre-trained model loaded successfully from {self.model_path}")

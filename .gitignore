@@ -47,13 +47,15 @@ Thumbs.db
 *.wav
 *.mp3
 *.pth
-mixed_composition_*.wav
-*_fx_*.wav
-app_old.py
-app_new.py
-test_mixed.wav
-silent.wav
+
 
 # Data files
 data/
 *.mat
+
+otherfiles/
+
+app.log
+
+source/
+sounds/

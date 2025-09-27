@@ -81,29 +81,35 @@ class EEGDataProcessor:
         return events
     
     def create_epochs(self, raw: mne.io.RawArray, events: np.ndarray, 
-                     tmin: float = 0, tmax: float = 1.5) -> mne.Epochs:
+                     tmin: float = 0, tmax: float = 1.5, event_id=None) -> mne.Epochs:
         """Create epochs from raw data and events."""
+        if event_id is None:
+             event_id = self.event_id
         epochs = mne.Epochs(
             raw,
             events=events,
-            event_id=self.event_id,
+            event_id=event_id,
             tmin=tmin,
             tmax=tmax,
             baseline=None,
             preload=True,
         )
-        
         return epochs
     
     def process_files(self, file_paths: List[str]) -> Tuple[np.ndarray, np.ndarray]:
         """Process multiple EEG files and return combined data."""
         all_epochs = []
-        
+        allowed_labels = {1, 2, 4, 6}
+        allowed_event_id = {k: v for k, v in self.event_id.items() if v in allowed_labels}
+
         for file_path in file_paths:
             signals, labels, channels, fs = self.load_mat_file(file_path)
             raw = self.create_raw_object(signals, channels, fs, drop_ground_electrodes=True)
             events = self.extract_events(labels)
-            epochs = self.create_epochs(raw, events)
+            # only keep allowed labels
+            events = events[np.isin(events[:, -1], list(allowed_labels))]
+            # create epochs only for allowed labels
+            epochs = self.create_epochs(raw, events, event_id=allowed_event_id)
             all_epochs.append(epochs)
         
         if len(all_epochs) > 1:
