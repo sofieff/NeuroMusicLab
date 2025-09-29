@@ -2,7 +2,6 @@
 Configuration settings for the EEG Motor Imagery Music Composer
 """
 
-import os
 from pathlib import Path
 
 # Data paths

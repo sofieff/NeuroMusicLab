@@ -13,7 +13,7 @@ import os
 import gradio as gr
 import numpy as np
 from typing import Dict
-from sound_manager import SoundManager
+from sound_control import SoundManager
 from data_processor import EEGDataProcessor
 from classifier import MotorImageryClassifier
 from config import DEMO_DATA_PATHS, CONFIDENCE_THRESHOLD
