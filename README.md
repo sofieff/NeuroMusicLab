@@ -1,3 +1,17 @@
+---
+title: NeuroMusicLab
+emoji: 🐢
+colorFrom: indigo
+colorTo: red
+sdk: gradio
+sdk_version: 5.47.2
+app_file: app.py
+pinned: false
+short_description: A demo for EEG-based music composition and manipulation
+---
+
+Check out the configuration reference at https://huggingface.co/docs/hub/spaces-config-reference
+
 # EEG Motor Imagery Music Composer
 
 A user-friendly, accessible neuro-music studio for motor rehabilitation and creative exploration. Compose and remix music using EEG motor imagery signals—no musical experience required!
@@ -39,7 +53,6 @@ SoundHelix-Song-6/    # Demo audio stems (bass, drums, instruments, vocals)
 
 ## Quick Start
 
-
 1. **Install dependencies:**
    ```bash
    pip install -r requirements.txt
@@ -64,4 +77,17 @@ SoundHelix-Song-6/    # Demo audio stems (bass, drums, instruments, vocals)
 
 - Developed by Sofia Fregni. Model training by Katarzyna Kuhlmann. Deployment by Hamed Koochaki Kelardeh.
 - Audio stems: [SoundHelix](https://www.soundhelix.com/)
+---
+title: NeuroMusicLab
+emoji: 🐢
+colorFrom: indigo
+colorTo: red
+sdk: gradio
+sdk_version: 5.47.2
+app_file: app.py
+pinned: false
+short_description: A demo for EEG-based music composition and manipulation
+---
 
+Check out the configuration reference at https://huggingface.co/docs/hub/spaces-config-reference
+>>>>>>> f96966b74caf317e79a7be754ccf8b07de0967ac
