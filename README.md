@@ -62,7 +62,6 @@ SoundHelix-Song-6/    # Demo audio stems (bass, drums, instruments, vocals)
 
 ## Credits
 
-- Developed by Sofia Fregni. Model training by Kasia. Deployment by Hamed Koochaki Kelardeh.
+- Developed by Sofia Fregni. Model training by Katarzyna Kuhlmann. Deployment by Hamed Koochaki Kelardeh.
 - Audio stems: [SoundHelix](https://www.soundhelix.com/)
-
 

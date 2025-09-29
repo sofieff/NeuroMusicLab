@@ -181,6 +181,7 @@ class SoundManager:
                 result['sound_added'] = True
             else:
                 pass
+
         if len(self.movements_completed) >= len(self.active_movements):
             result['cycle_complete'] = True
             self.current_phase = "dj_effects"
