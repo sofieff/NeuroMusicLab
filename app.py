@@ -34,9 +34,9 @@ classifier = MotorImageryClassifier()
 # Load demo data
 existing_files = [f for f in DEMO_DATA_PATHS if os.path.exists(f)]
 if existing_files:
-    app_state['demo_data'], app_state['demo_labels'] = data_processor.process_files(existing_files)
+    app_state['demo_data'], app_state['demo_labels'], app_state['ch_names'] = data_processor.process_files(existing_files)
 else:
-    app_state['demo_data'], app_state['demo_labels'] = None, None
+    app_state['demo_data'], app_state['demo_labels'], app_state['ch_names'] = None, None, None
 
 if app_state['demo_data'] is not None:
     classifier.load_model(n_chans=app_state['demo_data'].shape[1], n_times=app_state['demo_data'].shape[2])
@@ -45,6 +45,14 @@ if app_state['demo_data'] is not None:
 def get_movement_sounds() -> Dict[str, str]:
     """Get the current sound files for each movement."""
     sounds = {}
+    # Add a static cache for audio file paths per movement and effect state
+    if not hasattr(get_movement_sounds, 'audio_cache'):
+        get_movement_sounds.audio_cache = {m: {False: None, True: None} for m in ['left_hand', 'right_hand', 'left_leg', 'right_leg']}
+        get_movement_sounds.last_effect_state = {m: None for m in ['left_hand', 'right_hand', 'left_leg', 'right_leg']}
+    # Add a static counter to track how many times each movement's audio is played
+    if not hasattr(get_movement_sounds, 'play_counter'):
+        get_movement_sounds.play_counter = {m: 0 for m in ['left_hand', 'right_hand', 'left_leg', 'right_leg']}
+        get_movement_sounds.total_calls = 0
     from sound_manager import AudioEffectsProcessor
     import tempfile
     import soundfile as sf
@@ -55,33 +63,69 @@ def get_movement_sounds() -> Dict[str, str]:
             if sound_file is not None:
                 sound_path = sound_manager.sound_dir / sound_file
                 if sound_path.exists():
-                    if dj_mode and sound_manager.active_effects.get(movement, False):
-                        # Load audio, apply effect, save to temp file
+                    # Sticky effect for all movements: if effect was ON, keep returning processed audio until next ON
+                    effect_on = dj_mode and sound_manager.active_effects.get(movement, False)
+                    # If effect just turned ON, update sticky state
+                    if effect_on:
+                        get_movement_sounds.last_effect_state[movement] = True
+                    # If effect is OFF, but sticky is set, keep using processed audio
+                    elif get_movement_sounds.last_effect_state[movement]:
+                        effect_on = True
+                    else:
+                        effect_on = False
+                    # Check cache for this movement/effect state
+                    cached_path = get_movement_sounds.audio_cache[movement][effect_on]
+                    # Only regenerate if cache is empty or effect state just changed
+                    if cached_path is not None and get_movement_sounds.last_effect_state[movement] == effect_on:
+                        sounds[movement] = cached_path
+                    else:
+                        # Load audio
                         data, sr = sf.read(str(sound_path))
                         if len(data.shape) > 1:
                             data = np.mean(data, axis=1)
-                        processed = AudioEffectsProcessor.process_layer_with_effects(
-                            data, sr, movement, sound_manager.active_effects
-                        )
-                        # Save to temp file
-                        tmp = tempfile.NamedTemporaryFile(delete=False, suffix='.wav')
-                        sf.write(tmp.name, processed, sr)
-                        print(f"DEBUG: Playing PROCESSED audio for {movement}: {tmp.name}")
-                        sounds[movement] = tmp.name
-                    else:
-                        print(f"DEBUG: Playing ORIGINAL audio for {movement}: {sound_path.resolve()}")
-                        sounds[movement] = str(sound_path.resolve())
+                        # Fade-in: apply to all audio on restart (0.5s fade for more gradual effect)
+                        fade_duration = 10  # seconds
+                        fade_samples = int(fade_duration * sr)
+                        if fade_samples > 0 and fade_samples < len(data):
+                            fade_curve = np.linspace(0, 1, fade_samples)
+                            data[:fade_samples] = data[:fade_samples] * fade_curve
+                        if effect_on:
+                            # Apply effect
+                            processed = AudioEffectsProcessor.process_layer_with_effects(
+                                data, sr, movement, sound_manager.active_effects
+                            )
+                            # Save to temp file (persistent for this effect state)
+                            tmp = tempfile.NamedTemporaryFile(delete=False, suffix=f'_{movement}_effect.wav')
+                            sf.write(tmp.name, processed, sr)
+                            print(f"DEBUG: Playing PROCESSED audio for {movement}: {tmp.name}")
+                            get_movement_sounds.audio_cache[movement][True] = tmp.name
+                            sounds[movement] = tmp.name
+                        else:
+                            print(f"DEBUG: Playing ORIGINAL audio for {movement}: {sound_path.resolve()}")
+                            get_movement_sounds.audio_cache[movement][False] = str(sound_path.resolve())
+                            sounds[movement] = str(sound_path.resolve())
+                        get_movement_sounds.last_effect_state[movement] = effect_on
+                    get_movement_sounds.play_counter[movement] += 1
+    get_movement_sounds.total_calls += 1
+    # Print summary every 20 calls
+    if get_movement_sounds.total_calls % 20 == 0:
+        print("AUDIO PLAY COUNTS (DJ mode):", dict(get_movement_sounds.play_counter))
     return sounds
 
-def create_eeg_plot(eeg_data: np.ndarray, target_movement: str, predicted_name: str, confidence: float, sound_added: bool) -> plt.Figure:
+def create_eeg_plot(eeg_data: np.ndarray, target_movement: str, predicted_name: str, confidence: float, sound_added: bool, ch_names=None) -> plt.Figure:
+    '''Create a plot of EEG data with annotations. Plots C3 and C4 channels by name.'''
+    if ch_names is None:
+        ch_names = ['C3', 'C4']
+    # Find indices for C3 and C4
+    idx_c3 = ch_names.index('C3') if 'C3' in ch_names else 0
+    idx_c4 = ch_names.index('C4') if 'C4' in ch_names else 1
     fig, axes = plt.subplots(1, 2, figsize=(10, 4))
     axes = axes.flatten()
     time_points = np.arange(eeg_data.shape[1]) / 200
-    channel_names = ['C3', 'C4']
-    for i in range(min(2, eeg_data.shape[0])):
+    for i, idx in enumerate([idx_c3, idx_c4]):
         color = 'green' if sound_added else 'blue'
-        axes[i].plot(time_points, eeg_data[i], color=color, linewidth=1)
-        axes[i].set_title(f'{channel_names[i] if i < len(channel_names) else f"Channel {i+1}"}')
+        axes[i].plot(time_points, eeg_data[idx], color=color, linewidth=1)
+        axes[i].set_title(f'{ch_names[idx] if idx < len(ch_names) else f"Channel {idx+1}"}')
         axes[i].set_xlabel('Time (s)')
         axes[i].set_ylabel('Amplitude (µV)')
         axes[i].grid(True, alpha=0.3)
@@ -92,6 +136,8 @@ def create_eeg_plot(eeg_data: np.ndarray, target_movement: str, predicted_name: 
     return fig
 
 def format_composition_summary(composition_info: Dict) -> str:
+    '''Format the composition summary for display.
+    '''
     if not composition_info.get('layers_by_cycle'):
         return "No composition layers yet"
     summary = []
@@ -141,7 +187,7 @@ def start_composition():
         result = sound_manager.process_classification(predicted_name, confidence, CONFIDENCE_THRESHOLD, force_add=True)
     else:
         result = {'sound_added': False}
-    fig = create_eeg_plot(epoch_data, true_label_name, predicted_name, confidence, result['sound_added'])
+    fig = create_eeg_plot(epoch_data, true_label_name, predicted_name, confidence, result['sound_added'], app_state.get('ch_names'))
     
     # Only play completed movement sounds (layered)
     sounds = get_movement_sounds()
@@ -153,24 +199,17 @@ def start_composition():
     left_leg_audio = sounds.get('left_leg') if 'left_leg' in completed_movements else None
     right_leg_audio = sounds.get('right_leg') if 'right_leg' in completed_movements else None
 
-    print("DEBUG: movement sound paths:", sounds)
-    print("DEBUG: completed movements:", completed_movements)
-    print("DEBUG: left_hand_audio:", left_hand_audio, "exists:", os.path.exists(left_hand_audio) if left_hand_audio else None)
-    print("DEBUG: right_hand_audio:", right_hand_audio, "exists:", os.path.exists(right_hand_audio) if right_hand_audio else None)
-    print("DEBUG: left_leg_audio:", left_leg_audio, "exists:", os.path.exists(left_leg_audio) if left_leg_audio else None)
-    print("DEBUG: right_leg_audio:", right_leg_audio, "exists:", os.path.exists(right_leg_audio) if right_leg_audio else None)
-    
-
-
-
     # 2. Movement Commands: show mapping for all movements
     movement_emojis = {
-        "left_hand": "👈",
-        "right_hand": "👉",
+        "left_hand": "🫲",
+        "right_hand": "🫱",
         "left_leg": "🦵",
         "right_leg": "🦵",
     }
+
     movement_command_lines = []
+    # Show 'Now Playing' for all completed movements (layers that are currently playing)
+    completed_movements = sound_manager.movements_completed
     for movement in ["left_hand", "right_hand", "left_leg", "right_leg"]:
         sound_file = sound_manager.current_sound_mapping.get(movement, "")
         instrument_type = ""
@@ -179,13 +218,21 @@ def start_composition():
                 instrument_type = key if key != "instruments" else "instrument"
                 break
         pretty_movement = movement.replace("_", " ").title()
-        pretty_instrument = instrument_type.capitalize() if instrument_type else "--"
+        # Always use 'Instruments' (plural) for the left hand stem
+        if movement == "left_hand" and instrument_type.lower() == "instrument":
+            pretty_instrument = "Instruments"
+        else:
+            pretty_instrument = instrument_type.capitalize() if instrument_type else "--"
         emoji = movement_emojis.get(movement, "")
-        movement_command_lines.append(f"{emoji} {pretty_movement}: {pretty_instrument}")
-    movement_command_text = "🎼 Composition Mode - Movement to Layers Mapping\n" + "\n".join(movement_command_lines)
+        # Add 'Now Playing' indicator for all completed movements
+        if movement in completed_movements:
+            movement_command_lines.append(f"{emoji} {pretty_movement}: {pretty_instrument}  ▶️ Now Playing")
+        else:
+            movement_command_lines.append(f"{emoji} {pretty_movement}: {pretty_instrument}")
+    movement_command_text = "🎼 Composition Mode - Movement to Stems Mapping\n" + "\n".join(movement_command_lines)
 
-    # 3. Next Trial: will be set dynamically in timer_tick
-    next_trial_text = ""
+    # 3. Next Trial: always prompt user
+    next_trial_text = "Imagine next movement"
 
     composition_info = sound_manager.get_composition_info()
     status_text = format_composition_summary(composition_info)
@@ -201,29 +248,75 @@ def start_composition():
     )
 
 def continue_dj_phase():
+    ''' Continue in DJ phase, applying effects and always playing all layered sounds.
+    '''
     global app_state
     print(f"DEBUG: [continue_dj_phase] Entered DJ mode. current_phase={sound_manager.current_phase}")
     if not app_state['composition_active']:
         return "❌ Not active", "❌ Not active", "❌ Not active", None, None, None, None, None, None, "Click 'Start Composing' first"
     if app_state['demo_data'] is None:
         return "❌ No data", "❌ No data", "❌ No data", None, None, None, None, None, None, "No EEG data available"
-    # DJ phase: classify and apply effects, but always play all layered sounds
+    # DJ phase: enforce strict DJ effect order
     epoch_data, true_label = data_processor.simulate_real_time_data(app_state['demo_data'], app_state['demo_labels'], mode="class_balanced")
     predicted_class, confidence, probabilities = classifier.predict(epoch_data)
     predicted_name = classifier.class_names[predicted_class]
-    # Toggle effect if confidence is high
-    if confidence > CONFIDENCE_THRESHOLD:
-        print(f"DEBUG: [continue_dj_phase] Toggling DJ effect for movement: {predicted_name}")
-        sound_manager.toggle_dj_effect(predicted_name, brief=True, duration=1.0)
-    true_label_name = classifier.class_names[true_label]
-    # Only turn plot green if effect is actually toggled (applied)
+    # Strict DJ order: right_hand, right_leg, left_leg, left_hand
+    if not hasattr(continue_dj_phase, 'dj_order'):
+        continue_dj_phase.dj_order = ["right_hand", "right_leg", "left_leg", "left_hand"]
+        continue_dj_phase.dj_index = 0
+    # Find the next movement in the DJ order that hasn't been toggled yet (using effect counters)
+    while continue_dj_phase.dj_index < 4:
+        next_movement = continue_dj_phase.dj_order[continue_dj_phase.dj_index]
+        # Only proceed if the predicted movement matches the next in order
+        if predicted_name == next_movement:
+            break
+        else:
+            # Ignore this prediction, do not apply effect
+            next_trial_text = "Imagine next movement"
+            # UI update: show which movement is expected
+            # Always play all completed movement sounds (layered)
+            sounds = get_movement_sounds()
+            completed_movements = sound_manager.movements_completed
+            left_hand_audio = sounds.get('left_hand') if 'left_hand' in completed_movements else None
+            right_hand_audio = sounds.get('right_hand') if 'right_hand' in completed_movements else None
+            left_leg_audio = sounds.get('left_leg') if 'left_leg' in completed_movements else None
+            right_leg_audio = sounds.get('right_leg') if 'right_leg' in completed_movements else None
+            movement_map = {
+                "left_hand": {"effect": "Fade In/Out", "instrument": "Instruments"},
+                "right_hand": {"effect": "Low Pass", "instrument": "Bass"},
+                "left_leg": {"effect": "Compressor", "instrument": "Drums"},
+                "right_leg": {"effect": "Echo", "instrument": "Vocals"},
+            }
+            emoji_map = {"left_hand": "🫲", "right_hand": "🫱", "left_leg": "🦵", "right_leg": "🦵"}
+            movement_command_lines = []
+            for m in ["left_hand", "right_hand", "left_leg", "right_leg"]:
+                status = "ON" if sound_manager.active_effects.get(m, False) else "off"
+                movement_command_lines.append(f"{emoji_map[m]} {m.replace('_', ' ').title()}: {movement_map[m]['effect']} [{'ON' if status == 'ON' else 'off'}] → {movement_map[m]['instrument']}")
+            target_text = "🎧 DJ Mode - Movement to Effect Mapping\n" + "\n".join(movement_command_lines)
+            composition_info = sound_manager.get_composition_info()
+            status_text = format_composition_summary(composition_info)
+            fig = create_eeg_plot(epoch_data, classifier.class_names[true_label], predicted_name, confidence, False, app_state.get('ch_names'))
+            return (
+                target_text,            # Movement Commands (textbox)
+                next_trial_text,         # Next Trial (textbox)
+                fig,                    # EEG Plot (plot)
+                left_hand_audio,        # Left Hand (audio)
+                right_hand_audio,       # Right Hand (audio)
+                left_leg_audio,         # Left Leg (audio)
+                right_leg_audio,        # Right Leg (audio)
+                status_text,            # Composition Status (textbox)
+                gr.update(),            # Timer (update object)
+                gr.update()             # Continue DJ Button (update object)
+            )
+    # If correct movement, apply effect and advance order
     effect_applied = False
-    if confidence > CONFIDENCE_THRESHOLD:
+    if confidence > CONFIDENCE_THRESHOLD and predicted_name == continue_dj_phase.dj_order[continue_dj_phase.dj_index]:
         result = sound_manager.toggle_dj_effect(predicted_name, brief=True, duration=1.0)
         effect_applied = result.get("effect_applied", False)
+        continue_dj_phase.dj_index += 1
     else:
         result = None
-    fig = create_eeg_plot(epoch_data, true_label_name, predicted_name, confidence, effect_applied)
+    fig = create_eeg_plot(epoch_data, classifier.class_names[true_label], predicted_name, confidence, effect_applied, app_state.get('ch_names'))
     # Always play all completed movement sounds (layered)
     sounds = get_movement_sounds()
     completed_movements = sound_manager.movements_completed
@@ -233,17 +326,18 @@ def continue_dj_phase():
     right_leg_audio = sounds.get('right_leg') if 'right_leg' in completed_movements else None
     # Show DJ effect mapping for each movement with ON/OFF status and correct instrument mapping
     movement_map = {
-        "left_hand": {"effect": "Echo", "instrument": "Instrument"},
+        "left_hand": {"effect": "Fade In/Out", "instrument": "Instruments"},
         "right_hand": {"effect": "Low Pass", "instrument": "Bass"},
         "left_leg": {"effect": "Compressor", "instrument": "Drums"},
-        "right_leg": {"effect": "High Pass", "instrument": "Vocals"},
+        "right_leg": {"effect": "Echo", "instrument": "Vocals"},
     }
-    emoji_map = {"left_hand": "👈", "right_hand": "👉", "left_leg": "🦵", "right_leg": "🦵"}
+    emoji_map = {"left_hand": "🫲", "right_hand": "🫱", "left_leg": "🦵", "right_leg": "🦵"}
     # Get effect ON/OFF status from sound_manager.active_effects
     movement_command_lines = []
     for m in ["left_hand", "right_hand", "left_leg", "right_leg"]:
+        # Show [ON] only if effect is currently active (True), otherwise [off]
         status = "ON" if sound_manager.active_effects.get(m, False) else "off"
-        movement_command_lines.append(f"{emoji_map[m]} {m.replace('_', ' ').title()}: {movement_map[m]['effect']} [{status}] → {movement_map[m]['instrument']}")
+        movement_command_lines.append(f"{emoji_map[m]} {m.replace('_', ' ').title()}: {movement_map[m]['effect']} [{'ON' if status == 'ON' else 'off'}] → {movement_map[m]['instrument']}")
     target_text = "🎧 DJ Mode - Movement to Effect Mapping\n" + "\n".join(movement_command_lines)
     # In DJ mode, Next Trial should only show the prompt, not the predicted/target movement
     predicted_text = "Imagine next movement"
@@ -266,23 +360,22 @@ def continue_dj_phase():
 
 # --- Gradio UI ---
 def create_interface():
+    ''' Create the Gradio interface.
+    '''
     with gr.Blocks(title="EEG Motor Imagery Music Composer", theme=gr.themes.Citrus()) as demo:
         with gr.Tabs():
-            with gr.TabItem("Automatic Music Composition"):
-                gr.Markdown("# 🧠🎵 EEG Motor Imagery Rehabilitation Composer")
-                #gr.Markdown("**Therapeutic Brain-Computer Interface for Motor Recovery**\n\nCreate beautiful music compositions using your brain signals! This rehabilitation tool helps strengthen motor imagery skills while creating personalized musical pieces.")
+            with gr.TabItem("🎵 Automatic Music Composer"):
+                gr.Markdown("# 🧠 NeuroMusic Studio: An accessible, easy to use motor rehabilitation device.")
                 gr.Markdown("""
-                **How the Task Works**
+                **How it works:**
 
-                This app has **two stages**:
+                1. **Compose:** Imagine moving your left hand, right hand, left leg, or right leg to add musical layers. Each correct, high-confidence prediction adds a sound. Just follow the prompts.
 
-                1. **Music Composition Stage**: Use your motor imagery (imagine moving your left hand, right hand, left leg, or right leg) to add musical layers. Each correct, high-confidence brain signal prediction adds a new sound to your composition. The system will prompt you with a movement to imagine, and you should focus on that movement until the next prompt.
+                2. **DJ Mode:** After all four layers are added, you can apply effects and remix your composition using new brain commands.
 
-                2. **DJ Effects Stage**: After all four movements are completed, you enter DJ mode. Here, you can apply effects and control playback of your own composition using new commands. The interface and available controls will change to let you experiment with your music.
+                > **Tip:** In DJ mode, each effect is triggered only every 4th time you repeat a movement, to keep playback smooth.
 
-                > **Note:** In DJ mode, each effect is only triggered every 4th time you perform the same movement. This prevents tracks from reloading too frequently.
-
-                **Commands and controls will change between stages.** Follow the on-screen instructions for each phase.
+                Commands and controls update as you progress. Just follow the on-screen instructions!
                 """)
                 
                 with gr.Row():
@@ -295,13 +388,14 @@ def create_interface():
                         timer_display = gr.Textbox(label="⏱️ Next Trial", interactive=False, value="--")
                         eeg_plot = gr.Plot(label="EEG Data Visualization")
                     with gr.Column(scale=1):
-                        left_hand_sound = gr.Audio(label="👈 Left Hand", interactive=False, autoplay=True, visible=True)
-                        right_hand_sound = gr.Audio(label="👉 Right Hand", interactive=False, autoplay=True, visible=True)
+                        left_hand_sound = gr.Audio(label="🫲 Left Hand", interactive=False, autoplay=True, visible=True)
+                        right_hand_sound = gr.Audio(label="🫱 Right Hand", interactive=False, autoplay=True, visible=True)
                         left_leg_sound = gr.Audio(label="🦵 Left Leg", interactive=False, autoplay=True, visible=True)
                         right_leg_sound = gr.Audio(label="🦵 Right Leg", interactive=False, autoplay=True, visible=True)
                         composition_status = gr.Textbox(label="Composition Status", interactive=False, lines=5)
-
                 def start_and_activate_timer():
+                    ''' Start composing and activate timer for trials.
+                    '''
                     result = start_composition()
                     last_trial_result[:] = result  # Initialize with first trial result
                     if "DJ Mode" not in result[0]:
@@ -313,6 +407,8 @@ def create_interface():
                 timer_counter = {"count": 0}
                 last_trial_result = [None] * 9  # Adjust length to match your outputs
                 def timer_tick():
+                    ''' Timer tick handler for ITI and trials.
+                    '''
                     # 0,1,2: blank, 3: prompt, 4: trial
                     if timer_counter["count"] < 3:
                         timer_counter["count"] += 1
@@ -357,6 +453,8 @@ def create_interface():
                             raise ValueError(f"Unexpected result length in timer_tick: {len(result)}")
                 
                 def continue_dj():
+                    ''' Continue DJ phase from button click.
+                    '''
                     result = continue_dj_phase()
                     if len(result) == 8:
                         return (*result, gr.update(active=False), gr.update(visible=True))
@@ -375,10 +473,28 @@ def create_interface():
                             left_hand_sound, right_hand_sound, left_leg_sound, right_leg_sound, composition_status, timer, continue_btn]
                 )
                 def stop_composing():
+                    ''' Stop composing and reset state (works in both building and DJ mode). '''
                     timer_counter["count"] = 0
-                    last_trial_result[:] = ["--"] * 9
                     app_state['composition_active'] = False  # Ensure new cycle on next start
-                    # Clear UI and deactivate timer, hide continue button
+                    # Reset sound_manager state for new session
+                    sound_manager.current_phase = "building"
+                    sound_manager.composition_layers = {}
+                    sound_manager.movements_completed = set()
+                    sound_manager.active_effects = {m: False for m in ["left_hand", "right_hand", "left_leg", "right_leg"]}
+                    # Clear static audio cache in get_movement_sounds
+                    if hasattr(get_movement_sounds, 'audio_cache'):
+                        for m in get_movement_sounds.audio_cache:
+                            get_movement_sounds.audio_cache[m][True] = None
+                            get_movement_sounds.audio_cache[m][False] = None
+                    if hasattr(get_movement_sounds, 'last_effect_state'):
+                        for m in get_movement_sounds.last_effect_state:
+                            get_movement_sounds.last_effect_state[m] = None
+                    if hasattr(get_movement_sounds, 'play_counter'):
+                        for m in get_movement_sounds.play_counter:
+                            get_movement_sounds.play_counter[m] = 0
+                        get_movement_sounds.total_calls = 0
+                    # Clear UI and deactivate timer, hide continue button, clear all audio
+                    last_trial_result[:] = ["--", "Stopped", None, None, None, None, None, "Stopped"]
                     return ("--", "Stopped", None, None, None, None, None, "Stopped", gr.update(active=False), gr.update(visible=False))
 
                 stop_btn.click(
@@ -393,8 +509,8 @@ def create_interface():
                             left_hand_sound, right_hand_sound, left_leg_sound, right_leg_sound, composition_status, timer, continue_btn]
                 )
 
-            with gr.TabItem("Manual Classifier"):
-                gr.Markdown("# 🧑‍💻 Manual Classifier Test")
+            with gr.TabItem("📝 Manual Classifier"):
+                gr.Markdown("# Manual Classifier")
                 gr.Markdown("Select a movement and run the classifier manually on a random epoch for that movement. Results will be accumulated below.")
                 movement_dropdown = gr.Dropdown(choices=["left_hand", "right_hand", "left_leg", "right_leg"], label="Select Movement")
                 manual_btn = gr.Button("Run Classifier", variant="primary")
@@ -409,6 +525,8 @@ def create_interface():
                 session_confmat = defaultdict(lambda: defaultdict(int))
 
                 def manual_classify(selected_movement):
+                    ''' Manually classify a random epoch for the selected movement.
+                    '''
                     import matplotlib.pyplot as plt
                     import numpy as np
                     if app_state['demo_data'] is None or app_state['demo_labels'] is None:
@@ -452,7 +570,7 @@ def create_interface():
                     ax_probs.set_ylim(0, 1)
                     fig_probs.tight_layout()
                     # EEG plot
-                    fig = create_eeg_plot(epoch_data, selected_movement, predicted_name, confidence, False)
+                    fig = create_eeg_plot(epoch_data, selected_movement, predicted_name, confidence, False, app_state.get('ch_names'))
                     # Close all open figures to avoid warnings
                     plt.close(fig_confmat)
                     plt.close(fig_probs)

@@ -8,11 +8,8 @@ Adapted from the original eeg_motor_imagery.py script.
 import scipy.io
 import numpy as np
 import mne
-import torch
 import pandas as pd
-from typing import List, Tuple, Dict, Optional
-from pathlib import Path
-from scipy.signal import butter, lfilter
+from typing import List, Tuple
 
 class EEGDataProcessor:
     """
@@ -96,7 +93,7 @@ class EEGDataProcessor:
         )
         return epochs
     
-    def process_files(self, file_paths: List[str]) -> Tuple[np.ndarray, np.ndarray]:
+    def process_files(self, file_paths: List[str]) -> Tuple[np.ndarray, np.ndarray, List[str]]:
         """Process multiple EEG files and return combined data."""
         all_epochs = []
         allowed_labels = {1, 2, 4, 6}
@@ -110,18 +107,18 @@ class EEGDataProcessor:
             events = events[np.isin(events[:, -1], list(allowed_labels))]
             # create epochs only for allowed labels
             epochs = self.create_epochs(raw, events, event_id=allowed_event_id)
-            all_epochs.append(epochs)
+            all_epochs.append((epochs, channels))
         
         if len(all_epochs) > 1:
-            epochs_combined = mne.concatenate_epochs(all_epochs)
+            epochs_combined = mne.concatenate_epochs([ep for ep, _ in all_epochs])
+            ch_names = all_epochs[0][1]  # Assume same channel order for all files
         else:
-            epochs_combined = all_epochs[0]
-        
+            epochs_combined = all_epochs[0][0]
+            ch_names = all_epochs[0][1]
         # Convert to arrays for model input
         X = epochs_combined.get_data().astype("float32")
         y = (epochs_combined.events[:, -1] - 1).astype("int64")  # classes 0..5
-        
-        return X, y
+        return X, y, ch_names
     
     def load_continuous_data(self, file_paths: List[str]) -> Tuple[np.ndarray, int]:
         """
@@ -232,31 +229,4 @@ class EEGDataProcessor:
             
         return X[idx], y[idx]
     
-    # def simulate_continuous_stream(self, raw_data: np.ndarray, fs: int, window_size: float = 1.5) -> np.ndarray:
-    #     """
-    #     Simulate continuous EEG stream by extracting sliding windows from raw data.
-        
-    #     Args:
-    #         raw_data: Continuous EEG data [n_channels, n_timepoints]
-    #         fs: Sampling frequency
-    #         window_size: Window size in seconds
-            
-    #     Returns:
-    #         Single window of EEG data [n_channels, window_samples]
-    #     """
-    #     window_samples = int(window_size * fs)  # e.g., 1.5s * 200Hz = 300 samples
-        
-    #     # Ensure we don't go beyond the data
-    #     max_start = raw_data.shape[1] - window_samples
-    #     if max_start <= 0:
-    #         return raw_data  # Return full data if too short
-        
-    #     # Random starting point in the continuous stream
-    #     start_idx = np.random.randint(0, max_start)
-    #     end_idx = start_idx + window_samples
-        
-    #     # Extract window
-    #     window = raw_data[:, start_idx:end_idx]
-        
-    #     return window
 

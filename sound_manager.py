@@ -7,11 +7,20 @@ Supports seamless transition from building (layering) to DJ (effects) phase.
 
 import numpy as np
 import soundfile as sf
-import os
-from typing import Dict, Optional, List
+from typing import Dict
 from pathlib import Path
 
 class AudioEffectsProcessor:
+    @staticmethod
+    def apply_fade_in_out(data: np.ndarray, samplerate: int, fade_duration: float = 0.5) -> np.ndarray:
+        fade_samples = int(fade_duration * samplerate)
+        data = np.copy(data)
+        if fade_samples > 0 and fade_samples * 2 < len(data):
+            fade_in_curve = np.linspace(0, 1, fade_samples)
+            fade_out_curve = np.linspace(1, 0, fade_samples)
+            data[:fade_samples] = data[:fade_samples] * fade_in_curve
+            data[-fade_samples:] = data[-fade_samples:] * fade_out_curve
+        return data
     @staticmethod
     def apply_high_pass_filter(data: np.ndarray, samplerate: int, cutoff: float = 800.0) -> np.ndarray:
         from scipy import signal
@@ -60,23 +69,26 @@ class AudioEffectsProcessor:
     def process_layer_with_effects(audio_data: np.ndarray, samplerate: int, movement: str, active_effects: Dict[str, bool]) -> np.ndarray:
         processed_data = np.copy(audio_data)
         effect_map = {
-            "left_hand": AudioEffectsProcessor.apply_echo,           # Echo
+            "left_hand": AudioEffectsProcessor.apply_fade_in_out,      # Fade in/out
             "right_hand": AudioEffectsProcessor.apply_low_pass_filter, # Low Pass
-            "left_leg": AudioEffectsProcessor.apply_compressor,     # Compressor
-            "right_leg": AudioEffectsProcessor.apply_high_pass_filter, # High Pass
+            "left_leg": AudioEffectsProcessor.apply_compressor,        # Compressor
+            "right_leg": AudioEffectsProcessor.apply_echo,             # Echo (vocals)
         }
         effect_func = effect_map.get(movement)
         if active_effects.get(movement, False) and effect_func:
-            processed_data = effect_func(processed_data, samplerate)
+            if movement == "left_hand":
+                processed_data = effect_func(processed_data, samplerate, fade_duration=0.5)
+            else:
+                processed_data = effect_func(processed_data, samplerate)
         return processed_data
 
 class SoundManager:
     def __init__(self, sound_dir: str = "sounds"):
         self.available_sounds = [
-            "SoundHelix-Song-4_bass.wav",
-            "SoundHelix-Song-4_drums.wav",
-            "SoundHelix-Song-4_instruments.wav",
-            "SoundHelix-Song-4_vocals.wav"
+            "SoundHelix-Song-6_bass.wav",
+            "SoundHelix-Song-6_drums.wav",
+            "SoundHelix-Song-6_instruments.wav",
+            "SoundHelix-Song-6_vocals.wav"
         ]
         self.sound_dir = Path(sound_dir)
         self.current_cycle = 0
@@ -125,12 +137,17 @@ class SoundManager:
         self._load_sound_files()
 
     def get_current_target_movement(self) -> str:
-        # Randomly select a movement from those not yet completed
-        import random
+        # Always process left_hand last in DJ mode
         incomplete = [m for m in self.active_movements if m not in self.movements_completed]
         if not incomplete:
             print("DEBUG: All movements completed, cycle complete.")
             return "cycle_complete"
+        # If in DJ mode, left_hand should be last
+        if getattr(self, 'current_phase', None) == 'dj_effects':
+            # Remove left_hand from incomplete unless it's the only one left
+            if 'left_hand' in incomplete and len(incomplete) > 1:
+                incomplete = [m for m in incomplete if m != 'left_hand']
+        import random
         movement = random.choice(incomplete)
         print(f"DEBUG: Next target is {movement}, completed: {self.movements_completed}")
         return movement
@@ -198,15 +215,16 @@ class SoundManager:
             return {"effect_applied": False, "message": "Not in DJ effects phase"}
         if movement not in self.active_effects:
             return {"effect_applied": False, "message": f"Unknown movement: {movement}"}
-        # Only toggle effect every 4th time this movement is detected
+        # Only toggle effect at counts 1, 4, 8, ... (i.e., 1 and then every multiple of 4)
         self.dj_effect_counters[movement] += 1
-        if self.dj_effect_counters[movement] % 4 != 0:
-            print(f"🎛️ {movement}: Skipped effect toggle (count={self.dj_effect_counters[movement]})")
-            return {"effect_applied": False, "message": f"Effect for {movement} only toggled every 4th time (count={self.dj_effect_counters[movement]})"}
+        count = self.dj_effect_counters[movement]
+        if count != 1 and (count - 1) % 4 != 0:
+            print(f"🎛️ {movement}: Skipped effect toggle (count={count})")
+            return {"effect_applied": False, "message": f"Effect for {movement} only toggled at 1, 4, 8, ... (count={count})"}
         # Toggle effect ON
         self.active_effects[movement] = True
         effect_status = "ON"
-        print(f"🎛️ {movement}: {effect_status} (brief={brief}) [count={self.dj_effect_counters[movement]}]")
+        print(f"🎛️ {movement}: {effect_status} (brief={brief}) [count={count}]")
         # Schedule effect OFF after duration if brief
         def turn_off_effect():
             self.active_effects[movement] = False
@@ -215,7 +233,7 @@ class SoundManager:
             timer = threading.Timer(duration, turn_off_effect)
             timer.daemon = True
             timer.start()
-        return {"effect_applied": True, "effect_name": movement, "effect_status": effect_status, "count": self.dj_effect_counters[movement]}
+        return {"effect_applied": True, "effect_name": movement, "effect_status": effect_status, "count": count}
 
     def get_composition_info(self) -> Dict:
         layers_by_cycle = {0: []}

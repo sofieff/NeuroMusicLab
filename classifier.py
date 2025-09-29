@@ -10,9 +10,8 @@ import torch.nn as nn
 import numpy as np
 from braindecode.models.shallow_fbcsp import ShallowFBCSPNet
 from braindecode.modules.layers import Ensure4d  # necessary for loading
-from typing import Dict, Tuple, Optional
+from typing import Dict, Tuple
 import os
-from sklearn.metrics import accuracy_score
 from data_processor import EEGDataProcessor
 from config import DEMO_DATA_PATHS
 
@@ -36,7 +35,9 @@ class MotorImageryClassifier:
         self.is_loaded = False
         
     def load_model(self, n_chans: int, n_times: int, n_outputs: int = 6):
-        """Load the pre-trained ShallowFBCSPNet model."""
+        """Load the pre-trained ShallowFBCSPNet model.
+        If model file not found or incompatible, fallback to LOSO training.
+        """
         try:
             self.model = ShallowFBCSPNet(
                 n_chans=n_chans,
