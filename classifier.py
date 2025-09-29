@@ -71,19 +71,12 @@ class MotorImageryClassifier:
                     #self.model.load_state_dict(state_dict)
                     self.model.eval()
                     self.is_loaded = True
-                    print(f"✅ Pre-trained model loaded successfully from {self.model_path}")
-                except Exception as model_error:
-                    print(f"⚠️  Pre-trained model found but incompatible: {model_error}")
-                    print("🔄 Starting LOSO training with available EEG data...")
+                except Exception:
                     self.is_loaded = False
             else:
-                print(f"❌ Pre-trained model weights not found at {self.model_path}")
-                print("🔄 Starting LOSO training with available EEG data...")
                 self.is_loaded = False
                 
-        except Exception as e:
-            print(f"❌ Error loading model: {e}")
-            print("🔄 Starting LOSO training with available EEG data...")
+        except Exception:
             self.is_loaded = False
     
     def get_model_status(self) -> str:
@@ -135,8 +128,6 @@ class MotorImageryClassifier:
         Trains a model on available data when pre-trained model isn't available.
         """
         try:
-            print("🔄 No pre-trained model available. Training new model using LOSO method...")
-            print("⏳ This may take a moment - training on real EEG data...")
             
             # Initialize data processor
             processor = EEGDataProcessor()
@@ -181,20 +172,16 @@ class MotorImageryClassifier:
                 loss.backward()
                 optimizer.step()
                 
-                if epoch % 5 == 0:
-                    print(f"LOSO Training - Epoch {epoch}, Loss: {loss.item():.4f}")
             
             # Switch to evaluation mode
             self.model.eval()
             self.is_loaded = True
             
-            print("✅ LOSO model trained successfully! Ready for classification.")
             
             # Now make prediction with the trained model
             return self.predict(eeg_data)
             
         except Exception as e:
-            print(f"Error in LOSO training: {e}")
             raise RuntimeError(f"Failed to initialize classifier. Neither pre-trained model nor LOSO training succeeded: {e}")
     
     

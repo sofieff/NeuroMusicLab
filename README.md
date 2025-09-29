@@ -1,78 +1,68 @@
-# 🧠 EEG Motor Imagery Music Composer
+# EEG Motor Imagery Music Composer
 
-A sophisticated machine learning application that transforms brain signals into music compositions using motor imagery classification. This system uses a trained ShallowFBCSPNet model to classify different motor imagery tasks from EEG data and creates layered musical compositions based on the classification results.
+A user-friendly, accessible neuro-music studio for motor rehabilitation and creative exploration. Compose and remix music using EEG motor imagery signals—no musical experience required!
 
-## 🎯 Features
+## Features
 
-- **Real-time EEG Classification**: Uses ShallowFBCSPNet architecture for motor imagery classification
-- **Music Composition**: Automatically creates layered music compositions from classification results
-- **Interactive Gradio Interface**: User-friendly web interface for real-time interaction
-- **Six Motor Imagery Classes**: Left/right hand, left/right leg, tongue, and neutral states
-- **Sound Mapping**: Each motor imagery class is mapped to different musical instruments
-- **Composition Management**: Save, clear, and manage your musical creations
+- **Automatic Composition:** Layer musical stems (bass, drums, instruments, vocals) by imagining left/right hand or leg movements. Each correct, high-confidence prediction adds a new sound.
+- **DJ Mode:** After all four layers are added, apply real-time audio effects (Echo, Low Pass, Compressor, Fade In/Out) to remix your composition using new brain commands.
+- **Seamless Playback:** All completed layers play continuously, with smooth transitions and effect toggling.
+- **Manual Classifier:** Test the classifier on individual movements and visualize EEG data, class probabilities, and confusion matrix.
+- **Accessible UI:** Built with Gradio for easy use in browser or on Hugging Face Spaces.
 
-## 🏗️ Architecture
+## How It Works
 
-### Project Structure
+1. **Compose:**
+   - Click "Start Composing" and follow the on-screen prompts.
+   - Imagine the prompted movement (left hand, right hand, left leg, right leg) to add musical layers.
+   - Each correct, confident prediction adds a new instrument to the mix.
+2. **DJ Mode:**
+   - After all four layers are added, enter DJ mode.
+   - Imagine movements in a specific order to toggle effects on each stem.
+   - Effects are sticky and only toggle every 4th repetition for smoothness.
+3. **Manual Classifier:**
+   - Switch to the Manual Classifier tab to test the model on random epochs for each movement.
+   - Visualize predictions, probabilities, and confusion matrix.
+
+## Project Structure
+
 ```
-├── app.py                    # Main Gradio application
-├── classifier.py             # Motor imagery classifier with ShallowFBCSPNet
-├── data_processor.py         # EEG data loading and preprocessing
-├── sound_library.py          # Sound management and composition system
-├── config.py                 # Configuration settings
-├── requirements.txt          # Python dependencies
-├── SoundHelix-Song-1/        # Audio files for different instruments
-│   ├── bass.wav
-│   ├── drums.wav
-│   ├── other.wav
-│   └── vocals.wav
-└── src/                      # Additional source files
-    ├── model.py
-    ├── preprocessing.py
-    ├── train.py
-    └── visualize.py
-```
-
-### System Components
-
-1. **EEGDataProcessor** (`data_processor.py`)
-   - Loads and processes .mat EEG files
-   - Handles epoching and preprocessing
-   - Simulates real-time data for demo purposes
-
-2. **MotorImageryClassifier** (`classifier.py`)
-   - Implements ShallowFBCSPNet model
-   - Performs real-time classification
-   - Provides confidence scores and probability distributions
-
-3. **SoundManager** (`sound_library.py`)
-   - Maps classifications to audio files
-   - Manages composition layers
-   - Handles audio file loading and playback
-
-4. **Gradio Interface** (`app.py`)
-   - Web-based user interface
-   - Real-time visualization
-   - Composition management tools
-
-## 🚀 Quick Start
-
-### Requirements
-
-Python 3.9–3.11 recommended. Install dependencies:
-
-```bash
-python -m pip install -r requirements.txt
+app.py                # Main Gradio app and UI logic
+sound_manager.py      # Audio processing and effect logic
+classifier.py         # EEG classifier
+config.py             # Configuration and constants
+data_processor.py     # EEG data loading and preprocessing
+requirements.txt      # Python dependencies
+.gitignore            # Files/folders to ignore in git
+SoundHelix-Song-6/    # Demo audio stems (bass, drums, instruments, vocals)
 ```
 
-### How to run (Gradio)
+## Quick Start
 
-Local launch:
 
-```bash
-python app.py
-```
+1. **Install dependencies:**
+   ```bash
+   pip install -r requirements.txt
+   ```
+2. **Add required data:**
+   - Ensure the `SoundHelix-Song-1/` folder with all audio stems (`bass.wav`, `drums.wav`, `instruments.wav` or `other.wav`, `vocals.wav`) is present and tracked in your repository.
+   - Include at least one demo EEG `.mat` file (as referenced in your `DEMO_DATA_PATHS` in `config.py`) for the app to run out-of-the-box. Place it in the correct location and ensure it is tracked by git.
+3. **Run the app:**
+   ```bash
+   python app.py
+   ```
+4. **Open in browser:**
+   - Go to `http://localhost:7867` (or the port shown in the terminal)
 
-This starts a server on `http://127.0.0.1:7860` by default.
+## Deployment
 
-#
+- Ready for Hugging Face Spaces or any Gradio-compatible cloud platform.
+- Minimal `.gitignore` and clean repo for easy deployment.
+- Make sure to include all required audio stems and at least two demo `.mat` EEG file in your deployment for full functionality.
+
+## Credits
+
+- Developed by Sofia Fregni. Model training by Kasia. Deployment by Hamed Koochaki Kelardeh.
+- Audio stems: [SoundHelix](https://www.soundhelix.com/)
+
+

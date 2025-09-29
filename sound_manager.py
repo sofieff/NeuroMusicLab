@@ -126,12 +126,11 @@ class SoundManager:
         # Fixed movement order and mapping
         self.current_movement_sequence = ["left_hand", "right_hand", "left_leg", "right_leg"]
         self.current_sound_mapping = {
-            "left_hand": "SoundHelix-Song-4_instruments.wav",
-            "right_hand": "SoundHelix-Song-4_bass.wav",
-            "left_leg": "SoundHelix-Song-4_drums.wav",
-            "right_leg": "SoundHelix-Song-4_vocals.wav"
+            "left_hand": "SoundHelix-Song-6_instruments.wav",
+            "right_hand": "SoundHelix-Song-6_bass.wav",
+            "left_leg": "SoundHelix-Song-6_drums.wav",
+            "right_leg": "SoundHelix-Song-6_vocals.wav"
         }
-        print(f"DEBUG: Fixed sound mapping for this cycle: {self.current_sound_mapping}")
         self.movements_completed = set()
         self.current_step = 0
         self._load_sound_files()
@@ -140,7 +139,6 @@ class SoundManager:
         # Always process left_hand last in DJ mode
         incomplete = [m for m in self.active_movements if m not in self.movements_completed]
         if not incomplete:
-            print("DEBUG: All movements completed, cycle complete.")
             return "cycle_complete"
         # If in DJ mode, left_hand should be last
         if getattr(self, 'current_phase', None) == 'dj_effects':
@@ -149,7 +147,6 @@ class SoundManager:
                 incomplete = [m for m in incomplete if m != 'left_hand']
         import random
         movement = random.choice(incomplete)
-        print(f"DEBUG: Next target is {movement}, completed: {self.movements_completed}")
         return movement
 
 
@@ -162,31 +159,28 @@ class SoundManager:
                 predicted_class in self.loaded_sounds and
                 predicted_class not in self.composition_layers
             ):
-                print(f"DEBUG: [FORCE] Adding sound for {predicted_class}")
                 sound_info = dict(self.loaded_sounds[predicted_class])
                 sound_info['confidence'] = confidence
                 self.composition_layers[predicted_class] = sound_info
                 self.movements_completed.add(predicted_class)
                 result['sound_added'] = True
             else:
-                print("DEBUG: [FORCE] Not adding sound. Condition failed.")
+                pass
         else:
             current_target = self.get_current_target_movement()
-            print(f"DEBUG: process_classification: predicted={predicted_class}, target={current_target}, confidence={confidence}, completed={self.movements_completed}")
             if (
                 predicted_class == current_target and
                 confidence >= threshold and
                 predicted_class in self.loaded_sounds and
                 predicted_class not in self.composition_layers
             ):
-                print(f"DEBUG: Adding sound for {predicted_class} (target={current_target})")
                 sound_info = dict(self.loaded_sounds[predicted_class])
                 sound_info['confidence'] = confidence
                 self.composition_layers[predicted_class] = sound_info
                 self.movements_completed.add(predicted_class)
                 result['sound_added'] = True
             else:
-                print("DEBUG: Not adding sound. Condition failed.")
+                pass
         if len(self.movements_completed) >= len(self.active_movements):
             result['cycle_complete'] = True
             self.current_phase = "dj_effects"
@@ -219,16 +213,13 @@ class SoundManager:
         self.dj_effect_counters[movement] += 1
         count = self.dj_effect_counters[movement]
         if count != 1 and (count - 1) % 4 != 0:
-            print(f"🎛️ {movement}: Skipped effect toggle (count={count})")
             return {"effect_applied": False, "message": f"Effect for {movement} only toggled at 1, 4, 8, ... (count={count})"}
         # Toggle effect ON
         self.active_effects[movement] = True
         effect_status = "ON"
-        print(f"🎛️ {movement}: {effect_status} (brief={brief}) [count={count}]")
         # Schedule effect OFF after duration if brief
         def turn_off_effect():
             self.active_effects[movement] = False
-            print(f"🎛️ {movement}: OFF (auto)")
         if brief:
             timer = threading.Timer(duration, turn_off_effect)
             timer.daemon = True

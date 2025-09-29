@@ -97,20 +97,17 @@ def get_movement_sounds() -> Dict[str, str]:
                             # Save to temp file (persistent for this effect state)
                             tmp = tempfile.NamedTemporaryFile(delete=False, suffix=f'_{movement}_effect.wav')
                             sf.write(tmp.name, processed, sr)
-                            print(f"DEBUG: Playing PROCESSED audio for {movement}: {tmp.name}")
                             get_movement_sounds.audio_cache[movement][True] = tmp.name
                             sounds[movement] = tmp.name
                         else:
-                            print(f"DEBUG: Playing ORIGINAL audio for {movement}: {sound_path.resolve()}")
                             get_movement_sounds.audio_cache[movement][False] = str(sound_path.resolve())
                             sounds[movement] = str(sound_path.resolve())
                         get_movement_sounds.last_effect_state[movement] = effect_on
                     get_movement_sounds.play_counter[movement] += 1
+
     get_movement_sounds.total_calls += 1
-    # Print summary every 20 calls
-    if get_movement_sounds.total_calls % 20 == 0:
-        print("AUDIO PLAY COUNTS (DJ mode):", dict(get_movement_sounds.play_counter))
     return sounds
+
 
 def create_eeg_plot(eeg_data: np.ndarray, target_movement: str, predicted_name: str, confidence: float, sound_added: bool, ch_names=None) -> plt.Figure:
     '''Create a plot of EEG data with annotations. Plots C3 and C4 channels by name.'''
@@ -159,7 +156,6 @@ def start_composition():
     if not app_state['composition_active']:
         app_state['composition_active'] = True
         sound_manager.start_new_cycle()
-    print(f"DEBUG: [start_composition] current_phase={sound_manager.current_phase}, movements_completed={sound_manager.movements_completed}")
     if app_state['demo_data'] is None:
         return "❌ No data", "❌ No data", "❌ No data", None, None, None, None, None, None, "No EEG data available"
     # Force first trial to always be left_hand/instrumental
@@ -177,11 +173,9 @@ def start_composition():
         true_label_name = classifier.class_names[true_label]
         next_movement = sound_manager.get_current_target_movement()
     if next_movement == "cycle_complete":
-        print("DEBUG: [start_composition] Transitioning to DJ mode!")
         return continue_dj_phase()
     predicted_class, confidence, probabilities = classifier.predict(epoch_data)
     predicted_name = classifier.class_names[predicted_class]
-    print(f"TRIAL: true_label={true_label_name}, presented_target={next_movement}, predicted={predicted_name}")
     # Only add sound if confidence > threshold, predicted == true label, and true label matches the prompt
     if confidence > CONFIDENCE_THRESHOLD and predicted_name == true_label_name:
         result = sound_manager.process_classification(predicted_name, confidence, CONFIDENCE_THRESHOLD, force_add=True)
@@ -251,7 +245,6 @@ def continue_dj_phase():
     ''' Continue in DJ phase, applying effects and always playing all layered sounds.
     '''
     global app_state
-    print(f"DEBUG: [continue_dj_phase] Entered DJ mode. current_phase={sound_manager.current_phase}")
     if not app_state['composition_active']:
         return "❌ Not active", "❌ Not active", "❌ Not active", None, None, None, None, None, None, "Click 'Start Composing' first"
     if app_state['demo_data'] is None:
@@ -441,13 +434,10 @@ def create_interface():
                         if len(result) == 8:
                             # Pre-DJ mode: add timer and button updates
                             if any(isinstance(x, str) and "DJ Mode" in x for x in result):
-                                print("DEBUG: [timer_tick] DJ mode detected in outputs, stopping timer and showing continue button.")
                                 return (*result, gr.update(active=False), gr.update(visible=True))
                             else:
-                                print("DEBUG: [timer_tick] Not in DJ mode, continuing trials.")
                                 return (*result, gr.update(active=True), gr.update(visible=False))
                         elif len(result) == 10:
-                            print("DEBUG: [timer_tick] Already in DJ mode, returning result as is.")
                             return tuple(result)
                         else:
                             raise ValueError(f"Unexpected result length in timer_tick: {len(result)}")
