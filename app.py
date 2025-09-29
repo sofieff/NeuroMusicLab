@@ -592,12 +592,9 @@ def create_interface():
 
 if __name__ == "__main__":
     print("[DEBUG] Starting app main block...")
-    import gradio as gr
-    def hello(name):
-        return f"Hello, {name}!"
-    demo = gr.Interface(fn=hello, inputs="text", outputs="text", title="Minimal Debug Demo")
-    print("[DEBUG] Minimal Gradio interface created. Launching...")
+    demo = create_interface()
+    print("[DEBUG] Gradio interface created. Launching...")
     demo.launch(server_name="0.0.0.0", server_port=7867)
-    print("[DEBUG] Minimal Gradio app launched.")
+    print("[DEBUG] Gradio app launched.")
 
 
