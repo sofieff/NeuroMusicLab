@@ -16,11 +16,6 @@ __pycache__/
 # OS
 .DS_Store
 
-# Project specific
-*.pth
-
-app.log
-
 # Data and generated folders
 otherfiles/
 source/
