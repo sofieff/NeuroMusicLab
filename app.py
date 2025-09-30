@@ -34,10 +34,10 @@ classifier = None
 
 def lazy_init():
     print("[DEBUG] Entering lazy_init()")
-    global sound_manager, data_processor, classifier
-    if sound_manager is None:
+    global sound_control, data_processor, classifier
+    if sound_control is None:
         print("[DEBUG] Initializing SoundManager...")
-        sound_manager = SoundManager()
+        sound_control = SoundManager()
     if data_processor is None:
         print("[DEBUG] Initializing EEGDataProcessor...")
         data_processor = EEGDataProcessor()

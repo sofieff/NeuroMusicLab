@@ -42,7 +42,7 @@ A user-friendly, accessible neuro-music studio for motor rehabilitation and crea
 
 ```
 app.py                # Main Gradio app and UI logic
-sound_manager.py      # Audio processing and effect logic
+sound_control.py      # Audio processing and effect logic
 classifier.py         # EEG classifier
 config.py             # Configuration and constants
 data_processor.py     # EEG data loading and preprocessing
