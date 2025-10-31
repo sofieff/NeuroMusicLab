@@ -12,7 +12,7 @@ MODEL_DIR = BASE_DIR
 
 
 # Classification settings
-CONFIDENCE_THRESHOLD = 0.7  # Minimum confidence to add sound layer (lowered for testing)
+CONFIDENCE_THRESHOLD = 0.7  # Minimum confidence to add sound layer 
 MAX_COMPOSITION_LAYERS = 4  # Maximum layers in composition
 
 
