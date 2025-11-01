@@ -15,7 +15,3 @@ __pycache__/
 
 # OS
 .DS_Store
-
-# Data and generated folders
-otherfiles/
-source/
