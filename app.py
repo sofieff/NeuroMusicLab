@@ -583,5 +583,5 @@ if __name__ == "__main__":
     print("[DEBUG] Starting app main block...")
     demo = create_interface()
     print("[DEBUG] Gradio interface created. Launching...")
-    demo.launch(server_name="0.0.0.0", server_port=7867, show_api=False)
+    demo.launch(server_name="0.0.0.0", server_port=7860)
    
