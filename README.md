@@ -1,12 +1,11 @@
 ---
 title: NeuroMusicLab
-emoji: 🐢
+emoji: 🧠🎵
 colorFrom: indigo
 colorTo: red
-sdk: gradio
-sdk_version: 5.47.2
-app_file: app.py
+sdk: docker
 pinned: false
+license: mit
 short_description: A demo for EEG-based music composition and manipulation.
 ---
 
@@ -78,4 +77,5 @@ SoundHelix-Song-6/    # Demo audio stems (bass, drums, instruments, vocals)
 - Developed by Sofia Fregni. Model training by Katarzyna Kuhlmann. Deployment by Hamed Koochaki Kelardeh.
 - Audio stems: [SoundHelix](https://www.soundhelix.com/)
 
-Check out the configuration reference at https://huggingface.co/docs/hub/spaces-config-reference
+## License
+MIT License - see LICENSE file for details.
