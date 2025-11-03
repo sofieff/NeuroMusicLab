@@ -3,7 +3,7 @@ title: NeuroMusicLab
 emoji: 🧠🎵
 colorFrom: indigo
 colorTo: red
-sdk: docker
+sdk: gradio
 pinned: false
 license: mit
 short_description: A demo for EEG-based music composition and manipulation.
@@ -64,7 +64,7 @@ SoundHelix-Song-6/    # Demo audio stems (bass, drums, instruments, vocals)
    python app.py
    ```
 4. **Open in browser:**
-   - Go to `http://localhost:7867` (or the port shown in the terminal)
+   - Go to `http://localhost:7860` (or the port shown in the terminal)
 
 ## Deployment
 
