@@ -72,10 +72,30 @@ SoundHelix-Song-6/    # Demo audio stems (bass, drums, instruments, vocals)
 - Minimal `.gitignore` and clean repo for easy deployment.
 - Make sure to include all required audio stems and at least two demo `.mat` EEG files in your deployment for full functionality.
 
-## Credits
+## ✨ Credits and Attribution
 
-- Developed by Sofia Fregni. Model training by Katarzyna Kuhlmann. Deployment by Hamed Koochaki Kelardeh.
-- Audio stems: [SoundHelix](https://www.soundhelix.com/)
+### 🧑‍💻 Project Contribution
+* **Concept & Lead Developer:** Sofia Fregni
+* **Model Training:** Katarzyna Kuhlmann
+* **Deployment/Infrastructure:** Hamed Koochaki Kelardeh
+* **Audio Stems:** [SoundHelix](https://www.soundhelix.com/)
+
+---
+
+### 🧠 Data Source: Motor Imagery EEG Dataset
+The EEG dataset used for training and demonstration is sourced from the following published Data Descriptor.
+
+> Kaya, M., Binli, M., Ozbay, E. et al. A large electroencephalographic motor imagery dataset for electroencephalographic brain computer interfaces. Sci Data 5, 180211 (2018).
+> **DOI:** [https://doi.org/10.1038/sdata.2018.211](https://doi.org/10.1038/sdata.2018.211)
+
+---
+
+### 💻 Model Framework: Braindecode
+The signal processing and base model architecture (e.g., ShallowFBCSPNet) were implemented using the open-source Python library **Braindecode**.
+
+> Schirrmeister, R. T., Springenberg, J. T., Fiederer, S. K. J., Glasstetter, M., Eggensperger, P., Tangermann, A., ... & Hutter, F. (2017). Deep learning with convolutional neural networks for EEG decoding and visualization. *Human Brain Mapping*, 38(11), 5891–5910.
+
+**Project Link:** [https://braindecode.org/](https://braindecode.org/)
 
 ## License
 MIT License - see LICENSE file for details.
